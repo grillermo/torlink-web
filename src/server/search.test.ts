@@ -46,7 +46,7 @@ afterEach(() => {
 describe("runSearchSse", () => {
   it("emits one source event per source then done", async () => {
     const good = source("yts", async () => [result("aa")]);
-    const bad = source("solid", async () => { throw new Error("boom"); });
+    const bad = source("nyaa", async () => { throw new Error("boom"); });
     const { res, chunks, ended } = fakeRes();
 
     await runSearchSse(res, "ubuntu", { sources: [good, bad] });
@@ -57,7 +57,7 @@ describe("runSearchSse", () => {
     expect((bySource.find((e) => (e.data as { sourceId: string }).sourceId === "yts")!.data as {
       items: TorrentResult[];
     }).items).toHaveLength(1);
-    const failed = bySource.find((e) => (e.data as { sourceId: string }).sourceId === "solid")!.data as {
+    const failed = bySource.find((e) => (e.data as { sourceId: string }).sourceId === "nyaa")!.data as {
       error: string; code: string;
     };
     expect(failed.error).toBe("boom");
@@ -74,7 +74,7 @@ describe("runSearchSse", () => {
     const run = runSearchSse(res, "concurrent", {
       sources: [
         source("yts", async () => slow),
-        source("solid", async () => { fastStarted = true; return [result("fast")]; }),
+        source("nyaa", async () => { fastStarted = true; return [result("fast")]; }),
       ],
     });
 

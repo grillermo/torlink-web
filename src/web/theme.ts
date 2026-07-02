@@ -34,7 +34,6 @@ export const SOURCE_STYLE: Record<SourceId, { tag: string; color: string }> = {
   eztv: { tag: "EZTV", color: COLOR.warn },
   nyaa: { tag: "NYAA", color: COLOR.bright },
   subsplease: { tag: "SUB", color: "#b9a7e6" },
-  solid: { tag: "SLD", color: "#60a5fa" },
   "tpb-movies": { tag: "TPB", color: "#5fd0c5" },
   "tpb-tv": { tag: "TPB", color: "#5fd0c5" },
   "x1337-movies": { tag: "1337", color: "#f6a55c" },

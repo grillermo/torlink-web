@@ -26,7 +26,7 @@ function sourceStyle(source: TorrentResult["source"]): { tag: string; tone: stri
     case "eztv": return { tag: "EZTV", tone: "warn" };
     case "nyaa": return { tag: "NYAA", tone: "bright" };
     case "subsplease": return { tag: "SUB", tone: "alt" };
-    case "solid": return { tag: "SLD", tone: "source-solid" };
+    
     case "tpb-movies":
     case "tpb-tv": return { tag: "TPB", tone: "source-tpb" };
     case "x1337-movies":

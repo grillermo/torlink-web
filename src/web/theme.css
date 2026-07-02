@@ -79,7 +79,6 @@ body {
 .accent { color: var(--color-accent); --bar-base-color: var(--color-accent); }
 .alt { color: var(--color-alt); }
 .bright { color: var(--color-bright); }
-.source-solid { color: var(--color-source-solid); }
 .source-tpb { color: var(--color-source-tpb); }
 .source-1337x { color: var(--color-source-1337x); }
 .source-bittorrented { color: var(--color-source-bittorrented); }
