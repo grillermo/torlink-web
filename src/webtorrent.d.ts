@@ -45,6 +45,8 @@ declare module "webtorrent" {
     // Bandwidth caps in bytes/sec; -1 (or omitted) means unlimited.
     downloadLimit?: number;
     uploadLimit?: number;
+    natPmp?: boolean;
+    natUpnp?: boolean | "permanent";
   }
 
   class WebTorrent extends EventEmitter {
