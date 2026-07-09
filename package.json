@@ -7,7 +7,8 @@
     "torlnk": "./dist/cli.cjs"
   },
   "files": [
-    "dist"
+    "dist",
+    "scripts/ensure-webrtc.cjs"
   ],
   "engines": {
     "node": ">=22"
@@ -21,6 +22,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "verify:seeding": "tsx scripts/verify-seeding.ts",
+    "postinstall": "node scripts/ensure-webrtc.cjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
