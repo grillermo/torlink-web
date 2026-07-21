@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { TorrentEngine, type AddHandlers } from "./engine";
+import { TorrentEngine, message, type AddHandlers } from "./engine";
 import {
   saveQueue,
   saveQueueSync,
@@ -135,7 +135,14 @@ export class DownloadQueue extends EventEmitter {
     // Start from the stored .torrent metadata when we have it — no swarm
     // round-trip to fetch metadata we already hold. Same rule as startSeeding.
     const source = torrentMetaExists(item.id) ? torrentMetaPath(item.id) : item.magnet;
-    this.engine.add(item.id, source, item.dir, this.engineHandlers(item.id), this.trackers);
+    try {
+      this.engine.add(item.id, source, item.dir, this.engineHandlers(item.id), this.trackers);
+    } catch (e) {
+      item.status = "failed";
+      item.error = message(e);
+      item.speed = 0;
+      item.peers = 0;
+    }
   }
 
   // One torrent serves an item across its whole life (download -> seed ->
@@ -477,7 +484,14 @@ export class DownloadQueue extends EventEmitter {
     // Seed from the stored .torrent metadata when we have it (verifies the local
     // file immediately, no swarm needed); fall back to the magnet otherwise.
     const source = torrentMetaExists(h.id) ? torrentMetaPath(h.id) : h.magnet;
-    this.engine.add(h.id, source, h.dir, this.engineHandlers(h.id), this.trackers);
+    try {
+      this.engine.add(h.id, source, h.dir, this.engineHandlers(h.id), this.trackers);
+    } catch (e) {
+      this.seeds.set(h.id, { ...base, status: "paused" });
+      this.changed();
+      void this.persistSeeds();
+      return;
+    }
     this.ensurePoll();
     this.changed();
     void this.persistSeeds();
@@ -506,12 +520,16 @@ export class DownloadQueue extends EventEmitter {
 
   restoreSeeds(records: SeedRecord[]): void {
     for (const r of records) {
-      const h = this.history.find((x) => x.id === r.id);
-      if (!h) continue;
-      // Respect the persisted choice: resume seeders, but leave a paused seed
-      // paused (and visibly so) instead of auto-starting it.
-      if (r.status === "seeding") this.startSeeding(h);
-      else this.restorePaused(h);
+      try {
+        const h = this.history.find((x) => x.id === r.id);
+        if (!h) continue;
+        // Respect the persisted choice: resume seeders, but leave a paused seed
+        // paused (and visibly so) instead of auto-starting it.
+        if (r.status === "seeding") this.startSeeding(h);
+        else this.restorePaused(h);
+      } catch (e) {
+        // If restoring a specific seed fails, ignore and proceed to the next record
+      }
     }
   }
 

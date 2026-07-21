@@ -1,4 +1,4 @@
-import type { EventEmitter } from "node:events";
+import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import { TorrentEngine } from "./engine";
 
@@ -83,6 +83,29 @@ describe("TorrentEngine metadata", () => {
         filePaths: ["Movie/Movie.mkv", "Movie/Subtitles/en.srt"],
       }),
     );
+    engine.destroy();
+  });
+
+  it("stats(id) ignores getter errors and returns safe defaults", () => {
+    const engine = new TorrentEngine();
+    const fakeTorrent = new EventEmitter();
+    Object.defineProperty(fakeTorrent, "progress", {
+      get() {
+        throw new Error("Metadata not ready");
+      },
+    });
+    Object.defineProperty(fakeTorrent, "length", {
+      get() {
+        throw new Error("Metadata not ready");
+      },
+    });
+    // Inject fakeTorrent directly into private torrents map
+    (engine as unknown as { torrents: Map<string, unknown> }).torrents.set("bad-id", fakeTorrent);
+
+    const result = engine.stats("bad-id");
+    expect(result).not.toBeNull();
+    expect(result?.progress).toBe(0);
+    expect(result?.total).toBe(0);
     engine.destroy();
   });
 });

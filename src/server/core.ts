@@ -37,9 +37,15 @@ export class Core extends EventEmitter {
     const cfg = await loadConfig();
     const q = new DownloadQueue();
     q.setTrackers(cfg.trackers);
-    q.restore(reconcileQueue(await loadQueue()));
-    q.restoreHistory(await loadHistory());
-    q.restoreSeeds(await loadSeeds());
+    // The server must always come up: a restore that throws would otherwise
+    // keep the whole app down, so a broken saved state is logged and skipped.
+    try {
+      q.restore(reconcileQueue(await loadQueue()));
+      q.restoreHistory(await loadHistory());
+      q.restoreSeeds(await loadSeeds());
+    } catch (e) {
+      console.error("[torlink] could not restore saved downloads:", e);
+    }
     q.setThrottle(cfg.maxDownloadKbps, cfg.maxUploadKbps);
     return new Core(cfg, q);
   }
