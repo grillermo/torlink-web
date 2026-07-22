@@ -13,7 +13,7 @@ export function Panel({ title, width, focused, count, height, children }: PanelP
   const w = Math.max(10, width);
   const cap = title.charAt(0).toUpperCase() + title.slice(1);
   const label = count ? `${cap} ${count}` : cap;
-  const fill = Math.max(0, w - 5 - label.length);
+  const fill = Math.max(0, w - 6 - label.length);
 
   // Sizing goes through custom properties, not width/height directly, so the
   // stylesheet can drop the fixed ch/lh box on narrow screens without fighting

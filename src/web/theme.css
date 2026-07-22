@@ -89,6 +89,11 @@ body {
   color: var(--color-rule);
 }
 
+.panel-title {
+  white-space: nowrap;
+  overflow: hidden;
+}
+
 .panel-title strong {
   font-weight: 700;
 }
