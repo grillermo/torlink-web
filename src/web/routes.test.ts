@@ -1,23 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { overlayPath, overlayToPrompt, parseRoute, promptToOverlay, sectionPath } from "./routes";
+import { downloadDetailPath, overlayPath, overlayToPrompt, parseRoute, promptToOverlay, sectionPath } from "./routes";
 
 describe("parseRoute", () => {
   it("maps / to the splash", () => {
     expect(parseRoute("/", "")).toEqual({
-      view: "splash", section: "all", overlay: null, query: "", redirect: false,
+      view: "splash", section: "all", overlay: null, downloadId: null, query: "", redirect: false,
     });
   });
 
   it("maps a section path with a query", () => {
     expect(parseRoute("/movies", "?q=dune")).toEqual({
-      view: "browser", section: "movies", overlay: null, query: "dune", redirect: false,
+      view: "browser", section: "movies", overlay: null, downloadId: null, query: "dune", redirect: false,
     });
   });
 
   it("maps a section path with an overlay", () => {
     expect(parseRoute("/downloads/settings", "")).toEqual({
-      view: "browser", section: "downloads", overlay: "settings", query: "", redirect: false,
+      view: "browser", section: "downloads", overlay: "settings", downloadId: null, query: "", redirect: false,
     });
+  });
+
+  it("maps an encoded completed-download ID", () => {
+    expect(parseRoute("/downloads/hash%20value", "")).toEqual({
+      view: "browser", section: "downloads", overlay: null, downloadId: "hash value", query: "", redirect: false,
+    });
+  });
+
+  it("keeps reserved download overlays out of detail IDs", () => {
+    expect(parseRoute("/downloads/settings", "").overlay).toBe("settings");
+    expect(parseRoute("/downloads/help", "").overlay).toBe("help");
+  });
+
+  it("rejects detail shapes outside downloads and malformed IDs", () => {
+    expect(parseRoute("/movies/hash", "").redirect).toBe(true);
+    expect(parseRoute("/downloads/%", "").redirect).toBe(true);
+    expect(parseRoute("/downloads/hash/extra", "").redirect).toBe(true);
   });
 
   it("flags unknown sections for redirect", () => {
@@ -36,6 +53,7 @@ describe("path builders", () => {
     expect(sectionPath("movies", "dune 2")).toBe("/movies?q=dune%202");
     expect(overlayPath("downloads", "settings", "")).toBe("/downloads/settings");
     expect(overlayPath("all", "throttle-download", "x")).toBe("/all/throttle-download?q=x");
+    expect(downloadDetailPath("hash value")).toBe("/downloads/hash%20value");
   });
 });
 

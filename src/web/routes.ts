@@ -11,6 +11,7 @@ export interface Route {
   view: View;
   section: Section;
   overlay: Overlay | null;
+  downloadId: string | null;
   query: string;
   redirect: boolean;
 }
@@ -18,15 +19,37 @@ export interface Route {
 export function parseRoute(pathname: string, search: string): Route {
   const query = new URLSearchParams(search).get("q") ?? "";
   const segments = pathname.split("/").filter(Boolean);
-  if (segments.length === 0) return { view: "splash", section: "all", overlay: null, query, redirect: false };
+  if (segments.length === 0) return { view: "splash", section: "all", overlay: null, downloadId: null, query, redirect: false };
 
-  const [sectionSegment, overlaySegment, ...rest] = segments;
+  const [sectionSegment, detailSegment, ...rest] = segments;
   const section = SECTIONS.find((candidate) => candidate === sectionSegment);
-  const overlay = OVERLAYS.find((candidate) => candidate === overlaySegment) ?? null;
-  const valid = section !== undefined && rest.length === 0 && (overlaySegment === undefined || overlay !== null);
-  if (!valid) return { view: "splash", section: "all", overlay: null, query: "", redirect: true };
+  const overlay = OVERLAYS.find((candidate) => candidate === detailSegment) ?? null;
+  if (section === undefined) return { view: "splash", section: "all", overlay: null, downloadId: null, query: "", redirect: true };
 
-  return { view: "browser", section: section!, overlay, query, redirect: false };
+  if (detailSegment === undefined) {
+    return { view: "browser", section, overlay: null, downloadId: null, query, redirect: false };
+  }
+
+  if (overlay !== null && rest.length === 0) {
+    return { view: "browser", section, overlay, downloadId: null, query, redirect: false };
+  }
+
+  if (section === "downloads" && rest.length === 0) {
+    const downloadId = decodeSegment(detailSegment);
+    if (downloadId !== null) {
+      return { view: "browser", section, overlay: null, downloadId, query, redirect: false };
+    }
+  }
+
+  return { view: "splash", section: "all", overlay: null, downloadId: null, query: "", redirect: true };
+}
+
+function decodeSegment(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
 }
 
 function querySuffix(query: string): string {
@@ -39,6 +62,10 @@ export function sectionPath(section: Section, query: string): string {
 
 export function overlayPath(section: Section, overlay: Overlay, query: string): string {
   return `/${section}/${overlay}${querySuffix(query)}`;
+}
+
+export function downloadDetailPath(id: string): string {
+  return `/downloads/${encodeURIComponent(id)}`;
 }
 
 export function overlayToPrompt(overlay: Overlay | null): PromptValue | null {
