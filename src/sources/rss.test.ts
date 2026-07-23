@@ -9,8 +9,9 @@ vi.mock("../util/net", async (importOriginal) => {
 
 const mockFetch = vi.mocked(fetchResilient);
 
-const item = (hash: string): string =>
-  `<item><title>Game ${hash}</title><pubDate>Tue, 30 Jun 2026 00:00:00 +0000</pubDate>` +
+const item = (hash: string, description?: unknown): string =>
+  `<item><title>Game ${hash}</title>${typeof description === "string" ? description : ""}` +
+  `<pubDate>Tue, 30 Jun 2026 00:00:00 +0000</pubDate>` +
   `<a href="magnet:?xt=urn:btih:${hash}&amp;dn=x">magnet</a></item>`;
 
 const newsItem = (title: string): string =>
@@ -32,6 +33,16 @@ beforeEach(() => {
 });
 
 describe("fetchWordpressRss", () => {
+  it("maps a WordPress RSS description without interpreting its markup", async () => {
+    const hash = `a${"0".repeat(39)}`;
+    mockFetch.mockResolvedValueOnce(page(feed(
+      `<item><title>Game</title><description><![CDATA[Source summary]]></description>` +
+      `<a href="magnet:?xt=urn:btih:${hash}&amp;dn=x">magnet</a></item>`,
+    )));
+    const [result] = await fetchWordpressRss("https://x.site", "fitgirl", "");
+    expect(result?.description).toBe("Source summary");
+  });
+
   it("fetches a single page when page 1 is not full", async () => {
     mockFetch.mockResolvedValueOnce(page(feed(...hashes(3, "a").map(item))));
     const results = await fetchWordpressRss("https://x.site", "fitgirl", "");

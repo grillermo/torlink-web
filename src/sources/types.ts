@@ -16,6 +16,7 @@ export type SourceGroup = "Games" | "Movies" | "TV" | "Anime";
 export interface TorrentResult {
   infoHash: string;
   name: string;
+  description?: string;
   sizeBytes: number;
   seeders: number;
   leechers: number;

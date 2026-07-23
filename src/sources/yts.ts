@@ -15,10 +15,11 @@ interface YtsTorrent {
 interface YtsMovie {
   title_long?: string;
   title?: string;
+  description_full?: string;
   date_uploaded_unix?: number;
   torrents?: YtsTorrent[];
 }
-interface YtsResponse {
+export interface YtsResponse {
   data?: { movies?: YtsMovie[] };
 }
 
@@ -41,16 +42,11 @@ async function fetchMovies(params: URLSearchParams, opts: SearchOptions): Promis
   throw lastError instanceof Error ? lastError : new HttpError(0, "YTS unreachable");
 }
 
-async function search(query: string, opts: SearchOptions = {}): Promise<TorrentResult[]> {
-  const q = query.trim();
-  const params = new URLSearchParams({ limit: "50" });
-  if (q) params.set("query_term", q);
-  else params.set("sort_by", "date_added");
-
-  const json = await fetchMovies(params, opts);
+export function mapYtsResponse(json: YtsResponse): TorrentResult[] {
   const out: TorrentResult[] = [];
   for (const movie of json.data?.movies ?? []) {
     const base = movie.title_long || movie.title || "Unknown";
+    const description = movie.description_full?.trim() || undefined;
     for (const t of movie.torrents ?? []) {
       if (!t.hash) continue;
       const infoHash = t.hash.toLowerCase();
@@ -59,6 +55,7 @@ async function search(query: string, opts: SearchOptions = {}): Promise<TorrentR
       out.push({
         infoHash,
         name,
+        ...(description ? { description } : {}),
         sizeBytes: t.size_bytes ?? 0,
         seeders: t.seeds ?? 0,
         leechers: t.peers ?? 0,
@@ -69,6 +66,15 @@ async function search(query: string, opts: SearchOptions = {}): Promise<TorrentR
     }
   }
   return out;
+}
+
+async function search(query: string, opts: SearchOptions = {}): Promise<TorrentResult[]> {
+  const q = query.trim();
+  const params = new URLSearchParams({ limit: "50" });
+  if (q) params.set("query_term", q);
+  else params.set("sort_by", "date_added");
+
+  return mapYtsResponse(await fetchMovies(params, opts));
 }
 
 export const yts: Source = {

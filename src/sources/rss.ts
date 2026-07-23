@@ -11,6 +11,12 @@ export function unescapeEntities(s: string): string {
     .replace(/&gt;/g, ">");
 }
 
+function rssText(item: string, tag: string): string | undefined {
+  const raw = item.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i"))?.[1] ?? "";
+  const value = unescapeEntities(raw.replace(/^<!\[CDATA\[/, "").replace(/\]\]>$/, "")).trim();
+  return value || undefined;
+}
+
 function parseRssItems(xml: string, source: SourceId): TorrentResult[] {
   const items = xml.split("<item>").slice(1);
   const out: TorrentResult[] = [];
@@ -22,10 +28,11 @@ function parseRssItems(xml: string, source: SourceId): TorrentResult[] {
     if (!infoHash) continue;
 
     const name = unescapeEntities(item.match(/<title>(.*?)<\/title>/)?.[1] ?? "Unknown Title");
+    const description = rssText(item, "description");
     const addedStr = item.match(/<pubDate>(.*?)<\/pubDate>/)?.[1] ?? "";
     const added = addedStr ? new Date(addedStr).getTime() / 1000 : 0;
 
-    out.push({ infoHash, name, sizeBytes: 0, seeders: 0, leechers: 0, source, magnet, added });
+    out.push({ infoHash, name, description, sizeBytes: 0, seeders: 0, leechers: 0, source, magnet, added });
   }
   return out;
 }
