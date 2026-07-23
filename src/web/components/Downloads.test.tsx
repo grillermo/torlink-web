@@ -24,7 +24,13 @@ function renderDownloads(overrides: Partial<Store> = {}) {
     seedFocus: null, setSeedFocus: vi.fn(), startDownload: vi.fn(), cancelDownload: vi.fn(), toggleDownload: vi.fn(), retryFailed: vi.fn(), removeHistory: vi.fn(), clearHistory: vi.fn(), copyMagnet: vi.fn(),
     showError: vi.fn(), notice: null, setNotice: vi.fn(), ...overrides,
   };
-  return { ...render(<StoreContext.Provider value={store}><Downloads /></StoreContext.Provider>), store };
+  const onOpenHistory = vi.fn();
+  const rendered = render(
+    <StoreContext.Provider value={store}>
+      <Downloads onOpenHistory={onOpenHistory} />
+    </StoreContext.Provider>,
+  );
+  return { ...rendered, store, onOpenHistory };
 }
 
 afterEach(cleanup);
@@ -88,14 +94,27 @@ describe("Downloads", () => {
     expect(view.store.startDownload).not.toHaveBeenCalled();
   });
 
-  it("double-clicks a recent row using that row's item", () => {
+  it("opens a completed torrent by click or Enter", () => {
     const view = renderDownloads();
-    fireEvent.click(view.getByRole("button", { name: /Failed/ }));
+    fireEvent.click(view.getByRole("button", { name: /Recent/ }));
+    expect(view.onOpenHistory).toHaveBeenCalledWith("recent");
 
-    fireEvent.doubleClick(view.getByRole("button", { name: /Recent/ }));
+    view.onOpenHistory.mockClear();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(view.onOpenHistory).toHaveBeenCalledWith("recent");
+  });
 
+  it("does not open a completed torrent from its row actions", () => {
+    const view = renderDownloads();
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+
+    fireEvent.click(view.getByRole("button", { name: "download again" }));
     expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "recent" }));
-    expect(view.store.showError).not.toHaveBeenCalled();
+    expect(view.onOpenHistory).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole("button", { name: "remove" }));
+    expect(view.store.removeHistory).toHaveBeenCalledWith("recent");
+    expect(view.onOpenHistory).not.toHaveBeenCalled();
   });
 
   it("gates keyboard handling outside content and clears download focus on unmount", () => {

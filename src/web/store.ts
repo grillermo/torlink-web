@@ -3,6 +3,7 @@ import type { Config } from "../config/config";
 import type { QueueItem } from "../download/types";
 import type { AppState } from "../server/state";
 import type { SourceGroup, SourceId } from "../sources/types";
+import type { ActionResponse } from "./api";
 
 export type View = "splash" | "browser";
 
@@ -40,7 +41,7 @@ export interface Store {
   cancelDownload(id: string): void;
   toggleDownload(id: string, action: "pause" | "resume"): void;
   retryFailed(): void;
-  removeHistory(id: string): void;
+  removeHistory(id: string): Promise<ActionResponse>;
   clearHistory(): void;
   toggleSeed?(id: string, action: "pause" | "resume"): void;
   copyMagnet(input: { name: string; magnet: string }): void;

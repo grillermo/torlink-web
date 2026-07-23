@@ -37,7 +37,7 @@ function focusFor(item: QueueItem | undefined): "downloading" | "paused" | "fail
   return null;
 }
 
-export function Downloads() {
+export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }) {
   const { state, region, setRegion, setDownloadFocus, startDownload, cancelDownload, toggleDownload, retryFailed, removeHistory, clearHistory, showError } = useStore();
   const active = state.queue;
   const recent = state.history;
@@ -79,19 +79,20 @@ export function Downloads() {
         else if (event.key === "p") toggleDownload(activeItem.id, activeItem.status === "paused" ? "resume" : "pause");
         else if (event.key === "Enter" && activeItem.status === "failed") { event.preventDefault(); showError(activeItem); }
       } else if (recentItem) {
-        if (event.key === "Enter" || event.key === "d") startDownload({ id: recentItem.id, name: recentItem.name, magnet: recentItem.magnet, source: recentItem.source, description: recentItem.description, sizeBytes: recentItem.sizeBytes, seeders: recentItem.seeders });
-        else if (event.key === "c") removeHistory(recentItem.id);
+        if (event.key === "Enter") onOpenHistory(recentItem.id);
+        else if (event.key === "d") startDownload({ id: recentItem.id, name: recentItem.name, magnet: recentItem.magnet, source: recentItem.source, description: recentItem.description, sizeBytes: recentItem.sizeBytes, seeders: recentItem.seeders });
+        else if (event.key === "c") void removeHistory(recentItem.id);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeItem, cancelDownload, clamped, clearHistory, focused, recentItem, removeHistory, retryFailed, showError, startDownload, toggleDownload, total]);
+  }, [activeItem, cancelDownload, clamped, clearHistory, focused, onOpenHistory, recentItem, removeHistory, retryFailed, showError, startDownload, toggleDownload, total]);
 
   const select = (index: number): void => { setCursor(index); setRegion("content"); };
   const enterActive = (item: QueueItem): void => {
     if (item.status === "failed") showError(item);
   };
-  const enterRecent = (item: HistoryItem): void => {
+  const downloadAgain = (item: HistoryItem): void => {
     startDownload({ id: item.id, name: item.name, magnet: item.magnet, source: item.source, description: item.description, sizeBytes: item.sizeBytes, seeders: item.seeders });
   };
   const activeActions = (item: QueueItem): RowAction[] => item.status === "failed"
@@ -105,8 +106,8 @@ export function Downloads() {
         { label: "cancel", tone: "bad", onPress: () => cancelDownload(item.id) },
       ];
   const recentActions = (item: HistoryItem): RowAction[] => [
-    { label: "download again", onPress: () => enterRecent(item) },
-    { label: "remove", tone: "bad", onPress: () => removeHistory(item.id) },
+    { label: "download again", onPress: () => downloadAgain(item) },
+    { label: "remove", tone: "bad", onPress: () => { void removeHistory(item.id); } },
   ];
 
   return <div className="col downloads-view">
@@ -126,7 +127,7 @@ export function Downloads() {
         {recent.map((item, index) => {
           const selected = active.length + index === clamped;
           return <div className="col" key={item.id}>
-            <RecentRow item={item} selected={selected} focused={focused} rowRef={selected ? selectedRow : undefined} onSelect={() => select(active.length + index)} onEnter={enterRecent} />
+            <RecentRow item={item} selected={selected} focused={focused} rowRef={selected ? selectedRow : undefined} onSelect={() => select(active.length + index)} onEnter={() => onOpenHistory(item.id)} />
             {selected && focused ? <RowActions actions={recentActions(item)} label="Recent download actions" /> : null}
           </div>;
         })}
@@ -146,7 +147,7 @@ function ActiveRow({ item, selected, focused, rowRef, onSelect, onEnter }: { ite
 
 function RecentRow({ item, selected, focused, rowRef, onSelect, onEnter }: { item: HistoryItem; selected: boolean; focused: boolean; rowRef?: RefObject<HTMLButtonElement | null>; onSelect(): void; onEnter(item: HistoryItem): void }) {
   const seeds = seedCount(item.seeders);
-  return <button ref={rowRef} className={`download-row download-recent-row ${selected && focused ? "selected" : ""}`} aria-selected={selected} onClick={onSelect} onDoubleClick={() => onEnter(item)} type="button">
+  return <button ref={rowRef} className={`download-row download-recent-row ${selected && focused ? "selected" : ""}`} aria-selected={selected} onClick={() => { onSelect(); onEnter(item); }} type="button">
     <span className="accent">{selected && focused ? ICON.pointer : ""}</span><span className="good">{ICON.done}</span><span className={`trunc ${selected && focused ? "accent b" : "dim"}`}>{cleanText(item.name)}</span><span className="dim">{item.sizeBytes > 0 ? formatBytes(item.sizeBytes) : "-"}</span><span className="dim">{formatRelative(item.completedAt / 1000) || "-"}</span><span className={seeds.tone}>{seeds.text}</span>
   </button>;
 }

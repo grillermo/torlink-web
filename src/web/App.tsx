@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
+import type { HistoryItem } from "../download/history";
 import type { QueueItem } from "../download/types";
 import { parseMagnet } from "../sources/magnet";
 import type { SourceId } from "../sources/types";
@@ -8,6 +9,7 @@ import { footerHints } from "./keymap";
 import { post, type ActionResponse } from "./api";
 import { Footer } from "./components/Footer";
 import { Downloads } from "./components/Downloads";
+import { DownloadedTorrentDetail } from "./components/DownloadedTorrentDetail";
 import { Seeding } from "./components/Seeding";
 import { ErrorDetail } from "./components/ErrorDetail";
 import { FolderPrompt } from "./components/FolderPrompt";
@@ -23,7 +25,7 @@ import { ThrottlePrompt } from "./components/ThrottlePrompt";
 import { TrackersPrompt } from "./components/TrackersPrompt";
 import { useServerState } from "./hooks/useServerState";
 import { handleGlobalKey } from "./keyboard";
-import { overlayPath, overlayToPrompt, parseRoute, promptToOverlay, sectionPath } from "./routes";
+import { downloadDetailPath, overlayPath, overlayToPrompt, parseRoute, promptToOverlay, sectionPath } from "./routes";
 import { Splash } from "./views/Splash";
 import {
   StoreContext,
@@ -72,6 +74,12 @@ export function App({ children }: { children?: ReactNode } = {}) {
   }, [navigate, route.redirect]);
 
   useEffect(() => {
+    if (!route.downloadId) return;
+    setCaptureMode("esc");
+    return () => setCaptureMode("none");
+  }, [route.downloadId]);
+
+  useEffect(() => {
     if (bootRedirectDone.current || !state) return;
     bootRedirectDone.current = true;
     const last = state.config.lastRoute ?? "";
@@ -99,6 +107,14 @@ export function App({ children }: { children?: ReactNode } = {}) {
   const setSection = useCallback((next: Section): void => {
     go(sectionPath(next, query));
   }, [go, query]);
+
+  const closeDownloadDetail = useCallback((): void => {
+    go(sectionPath("downloads", query));
+  }, [go, query]);
+
+  const openDownloadDetail = useCallback((id: string): void => {
+    go(downloadDetailPath(id));
+  }, [go]);
 
   const setPrompt = useCallback((next: Prompt | null): void => {
     go(next ? overlayPath(section, promptToOverlay(next), query) : sectionPath(section, query));
@@ -176,9 +192,15 @@ export function App({ children }: { children?: ReactNode } = {}) {
     }
   }, [runAction, state?.queue]);
 
-  const removeHistory = useCallback((id: string) => {
-    void runAction(`/api/history/${encodeURIComponent(id)}/delete`);
+  const removeHistory = useCallback((id: string): Promise<ActionResponse> => {
+    return runAction(`/api/history/${encodeURIComponent(id)}/delete`);
   }, [runAction]);
+
+  const removeDownloadedItem = useCallback(async (item: HistoryItem): Promise<boolean> => {
+    const result = await removeHistory(item.id);
+    if (result.ok) closeDownloadDetail();
+    return result.ok;
+  }, [closeDownloadDetail, removeHistory]);
 
   const clearHistory = useCallback(() => {
     void runAction("/api/history/clear");
@@ -335,6 +357,12 @@ export function App({ children }: { children?: ReactNode } = {}) {
     );
   }
 
+  const downloadItem = route.downloadId
+    ? state.history.find((item) => item.id === route.downloadId)
+    : undefined;
+  const downloadSeed = route.downloadId
+    ? state.seeds.find((seed) => seed.id === route.downloadId)
+    : undefined;
   const overlay = showHelp ? "help" : prompt ?? (errorItem ? "error" : settingsOpen ? "settings" : null);
 
   return (
@@ -385,7 +413,25 @@ export function App({ children }: { children?: ReactNode } = {}) {
         <div className="workbench" hidden={overlay !== null}>
           <aside className="sidebar-slot" data-region="sidebar"><Sidebar /></aside>
           <section className="content-slot" data-region="content" data-section={section}>
-            {children ?? (section === "downloads" ? <Downloads /> : section === "seeding" ? <Seeding /> : <Results />)}
+            {children ?? (section === "downloads"
+              ? route.downloadId
+                ? <DownloadedTorrentDetail
+                    item={downloadItem}
+                    seed={downloadSeed}
+                    onBack={closeDownloadDetail}
+                    onDownloadAgain={(item) => startDownload({
+                      id: item.id,
+                      name: item.name,
+                      magnet: item.magnet,
+                      source: item.source,
+                      description: item.description,
+                      sizeBytes: item.sizeBytes,
+                      seeders: item.seeders,
+                    })}
+                    onRemove={removeDownloadedItem}
+                  />
+                : <Downloads onOpenHistory={openDownloadDetail} />
+              : section === "seeding" ? <Seeding /> : <Results />)}
           </section>
         </div>
         <footer className="footer-slot" hidden={overlay !== null}>

@@ -114,7 +114,7 @@ describe("Results touch actions", () => {
 describe("Downloads touch actions", () => {
   it("pauses and cancels the selected active row from its strip", () => {
     const store = storeFor({ section: "downloads" });
-    const view = renderWith(store, <Downloads />);
+    const view = renderWith(store, <Downloads onOpenHistory={vi.fn()} />);
     const strip = view.getByRole("group", { name: "Download actions" });
 
     fireEvent.click(within(strip).getByRole("button", { name: "pause" }));
@@ -125,7 +125,7 @@ describe("Downloads touch actions", () => {
 
   it("offers error, retry, and remove on a failed row", () => {
     const store = storeFor({ section: "downloads" });
-    const view = renderWith(store, <Downloads />);
+    const view = renderWith(store, <Downloads onOpenHistory={vi.fn()} />);
 
     fireEvent.click(view.getByRole("button", { name: /Failed/ }));
     const strip = view.getByRole("group", { name: "Download actions" });
@@ -139,7 +139,7 @@ describe("Downloads touch actions", () => {
 
   it("re-downloads and removes a recent row, and clears all history", () => {
     const store = storeFor({ section: "downloads" });
-    const view = renderWith(store, <Downloads />);
+    const view = renderWith(store, <Downloads onOpenHistory={vi.fn()} />);
 
     fireEvent.click(view.getByRole("button", { name: /Recent/ }));
     const strip = view.getByRole("group", { name: "Recent download actions" });

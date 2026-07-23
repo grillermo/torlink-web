@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router";
+import type { HistoryItem } from "../download/history";
 import type { QueueItem } from "../download/types";
 import type { AppState } from "../server/state";
 import { App } from "./App";
@@ -36,6 +37,37 @@ const baseState: AppState = {
   },
 };
 
+const completedHistory: HistoryItem = {
+  id: "abc",
+  name: "Movie",
+  source: "yts",
+  description: "A full source description.",
+  seeders: 12,
+  sizeBytes: 1024,
+  magnet: "magnet:?xt=urn:btih:abc",
+  dir: "/downloads",
+  rootPath: "/downloads/Movie",
+  filePaths: ["/downloads/Movie/Movie.mkv", "/downloads/Movie/Subtitles/en.srt"],
+  completedAt: 1_700_000_000_000,
+};
+
+const detailState: AppState = {
+  ...baseState,
+  history: [completedHistory],
+  seeds: [{
+    id: "abc",
+    name: "Movie",
+    source: "yts",
+    magnet: "magnet:?xt=urn:btih:abc",
+    dir: "/downloads",
+    sizeBytes: 1024,
+    status: "seeding",
+    uploadSpeed: 512,
+    uploaded: 2048,
+    peers: 3,
+  }],
+};
+
 const failedItem: QueueItem = {
   id: "failed-id",
   name: "failed.iso",
@@ -64,8 +96,14 @@ function StoreProbe(): ReactNode {
   );
 }
 
-function currentPath(view: ReturnType<typeof renderApp>): string | null {
-  return view.getByTestId("store-state").getAttribute("data-location");
+function LocationProbe(): ReactNode {
+  const location = useLocation();
+  return <div data-location={`${location.pathname}${location.search}`} data-testid="route-location" />;
+}
+
+function currentPath(view: ReturnType<typeof render>): string | null {
+  return view.queryByTestId("store-state")?.getAttribute("data-location")
+    ?? view.getByTestId("route-location").getAttribute("data-location");
 }
 
 function appTree(): ReactNode {
@@ -83,6 +121,16 @@ function rerenderApp(view: ReturnType<typeof renderApp>): void {
 function hydrate(state: AppState = baseState, initialPath = "/") {
   mocks.server.current = { state, completed: null, completedVersion: 0 };
   return renderApp(initialPath);
+}
+
+function hydrateNative(state: AppState = baseState, initialPath = "/") {
+  mocks.server.current = { state, completed: null, completedVersion: 0 };
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <App />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
 }
 
 function openBrowser(): void {
@@ -408,5 +456,101 @@ describe("App URL state", () => {
     const state = { ...baseState, config: { ...baseState.config, lastRoute: "/bogus/segment/here" } };
     const view = hydrate(state, "/");
     expect(currentPath(view)).toBe("/");
+  });
+});
+
+describe("App downloaded torrent details", () => {
+  it("renders a completed torrent at its detail route", () => {
+    const view = hydrateNative(detailState, "/downloads/abc");
+
+    expect(view.getByText("A full source description.")).toBeTruthy();
+    expect(currentPath(view)).toBe("/downloads/abc");
+  });
+
+  it("opens a completed torrent by clicking its row", () => {
+    const view = hydrateNative(detailState, "/downloads");
+
+    fireEvent.click(view.container.querySelector(".download-recent-row")!);
+
+    expect(currentPath(view)).toBe("/downloads/abc");
+    expect(view.getByText("A full source description.")).toBeTruthy();
+  });
+
+  it("renders a not-found state for a missing completed torrent", () => {
+    const view = hydrateNative(detailState, "/downloads/missing");
+
+    expect(view.getByText("Download not found")).toBeTruthy();
+    expect(currentPath(view)).toBe("/downloads/missing");
+  });
+
+  it("returns from details by Back and Escape without switching panes", () => {
+    const backView = hydrateNative(detailState, "/downloads/abc");
+    fireEvent.click(backView.getByRole("button", { name: "back" }));
+    expect(currentPath(backView)).toBe("/downloads");
+    backView.unmount();
+
+    const escapeView = hydrateNative(detailState, "/downloads/abc");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(currentPath(escapeView)).toBe("/downloads");
+    expect(escapeView.container.querySelector('[data-view="browser"]')).toBeTruthy();
+  });
+
+  it("renders matching live seed statistics", () => {
+    const view = hydrateNative(detailState, "/downloads/abc");
+
+    expect(view.getAllByText("seeding")).toHaveLength(2);
+    expect(view.getByText("512 B/s")).toBeTruthy();
+    expect(view.getByText("2.00 KB")).toBeTruthy();
+    expect(view.getByText("3")).toBeTruthy();
+  });
+
+  it("redownloads with the complete history payload and closes details", () => {
+    const view = hydrateNative(detailState, "/downloads/abc");
+
+    fireEvent.click(view.getByRole("button", { name: "download again" }));
+
+    expect(mocks.post).toHaveBeenCalledWith("/api/downloads", {
+      id: "abc",
+      name: "Movie",
+      magnet: "magnet:?xt=urn:btih:abc",
+      source: "yts",
+      description: "A full source description.",
+      sizeBytes: 1024,
+      seeders: 12,
+    });
+    expect(currentPath(view)).toBe("/downloads");
+  });
+
+  it("closes details after successful history removal", async () => {
+    mocks.post.mockResolvedValue({ ok: true });
+    const view = hydrateNative(detailState, "/downloads/abc");
+
+    fireEvent.click(view.getByRole("button", { name: "remove" }));
+    await act(async () => { await Promise.resolve(); });
+
+    expect(mocks.post).toHaveBeenCalledWith("/api/history/abc/delete", undefined);
+    expect(currentPath(view)).toBe("/downloads");
+  });
+
+  it("keeps details open and shows the notice after failed history removal", async () => {
+    mocks.post.mockImplementation((path: string) => Promise.resolve(
+      path === "/api/history/abc/delete"
+        ? { ok: false, error: "remove failed" }
+        : { ok: true },
+    ));
+    const view = hydrateNative(detailState, "/downloads/abc");
+
+    fireEvent.click(view.getByRole("button", { name: "remove" }));
+    await act(async () => { await Promise.resolve(); });
+
+    expect(currentPath(view)).toBe("/downloads/abc");
+    expect(view.getByText("A full source description.")).toBeTruthy();
+    expect(view.getByRole("status").textContent).toBe("remove failed");
+  });
+
+  it("persists the downloads section rather than the detail URL", () => {
+    hydrateNative(detailState, "/downloads/abc");
+
+    expect(mocks.post).toHaveBeenCalledWith("/api/last-route", { path: "/downloads" });
   });
 });
