@@ -13,7 +13,7 @@ export function unescapeEntities(s: string): string {
 
 function rssText(item: string, tag: string): string | undefined {
   const raw = item.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i"))?.[1] ?? "";
-  const value = unescapeEntities(raw.replace(/^<!\[CDATA\[/, "").replace(/\]\]>$/, "")).trim();
+  const value = unescapeEntities(raw.trim().replace(/^<!\[CDATA\[/, "").replace(/\]\]>$/, "")).trim();
   return value || undefined;
 }
 
@@ -32,7 +32,17 @@ function parseRssItems(xml: string, source: SourceId): TorrentResult[] {
     const addedStr = item.match(/<pubDate>(.*?)<\/pubDate>/)?.[1] ?? "";
     const added = addedStr ? new Date(addedStr).getTime() / 1000 : 0;
 
-    out.push({ infoHash, name, description, sizeBytes: 0, seeders: 0, leechers: 0, source, magnet, added });
+    out.push({
+      infoHash,
+      name,
+      ...(description ? { description } : {}),
+      sizeBytes: 0,
+      seeders: 0,
+      leechers: 0,
+      source,
+      magnet,
+      added,
+    });
   }
   return out;
 }

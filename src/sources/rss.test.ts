@@ -43,6 +43,23 @@ describe("fetchWordpressRss", () => {
     expect(result?.description).toBe("Source summary");
   });
 
+  it("omits a missing RSS description property", async () => {
+    const hash = `b${"0".repeat(39)}`;
+    mockFetch.mockResolvedValueOnce(page(feed(item(hash))));
+    const [result] = await fetchWordpressRss("https://x.site", "fitgirl", "");
+    expect(result).not.toHaveProperty("description");
+  });
+
+  it("extracts CDATA descriptions despite whitespace around their delimiters", async () => {
+    const hash = `c${"0".repeat(39)}`;
+    mockFetch.mockResolvedValueOnce(page(feed(
+      `<item><title>Game</title><description> \n <![CDATA[Source summary]]> \n </description>` +
+      `<a href="magnet:?xt=urn:btih:${hash}&amp;dn=x">magnet</a></item>`,
+    )));
+    const [result] = await fetchWordpressRss("https://x.site", "fitgirl", "");
+    expect(result?.description).toBe("Source summary");
+  });
+
   it("fetches a single page when page 1 is not full", async () => {
     mockFetch.mockResolvedValueOnce(page(feed(...hashes(3, "a").map(item))));
     const results = await fetchWordpressRss("https://x.site", "fitgirl", "");
