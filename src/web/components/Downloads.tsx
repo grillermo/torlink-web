@@ -72,6 +72,7 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
       const tag = element?.tagName.toLowerCase();
       if (tag === "input" || tag === "textarea" || event.isComposing) return;
       if (element?.closest(".row-actions")) return;
+      if (event.key === "Enter" && element?.closest(".download-recent-row")) return;
       if (!isPlainShortcut(event)) return;
       if (event.key === "ArrowUp" || event.key === "k") { event.preventDefault(); setCursor(wrapStep(clamped, -1, total)); return; }
       if (event.key === "ArrowDown" || event.key === "j") { event.preventDefault(); setCursor(wrapStep(clamped, 1, total)); return; }
@@ -82,7 +83,7 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
         else if (event.key === "p") toggleDownload(activeItem.id, activeItem.status === "paused" ? "resume" : "pause");
         else if (event.key === "Enter" && activeItem.status === "failed") { event.preventDefault(); showError(activeItem); }
       } else if (recentItem) {
-        if (event.key === "Enter") onOpenHistory(recentItem.id);
+        if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); onOpenHistory(recentItem.id); }
         else if (event.key === "d") startDownload({ id: recentItem.id, name: recentItem.name, magnet: recentItem.magnet, source: recentItem.source, description: recentItem.description, sizeBytes: recentItem.sizeBytes, seeders: recentItem.seeders });
         else if (event.key === "c") void removeHistory(recentItem.id);
       }
@@ -150,7 +151,13 @@ function ActiveRow({ item, selected, focused, rowRef, onSelect, onEnter }: { ite
 
 function RecentRow({ item, selected, focused, rowRef, onSelect, onEnter }: { item: HistoryItem; selected: boolean; focused: boolean; rowRef?: RefObject<HTMLButtonElement | null>; onSelect(): void; onEnter(item: HistoryItem): void }) {
   const seeds = seedCount(item.seeders);
-  return <button ref={rowRef} className={`download-row download-recent-row ${selected && focused ? "selected" : ""}`} aria-selected={selected} onClick={() => { onSelect(); onEnter(item); }} type="button">
+  return <button ref={rowRef} className={`download-row download-recent-row ${selected && focused ? "selected" : ""}`} aria-selected={selected} onClick={() => { onSelect(); onEnter(item); }} onKeyDown={(event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    onSelect();
+    onEnter(item);
+  }} type="button">
     <span className="accent">{selected && focused ? ICON.pointer : ""}</span><span className="good">{ICON.done}</span><span className={`trunc ${selected && focused ? "accent b" : "dim"}`}>{cleanText(item.name)}</span><span className="dim">{item.sizeBytes > 0 ? formatBytes(item.sizeBytes) : "-"}</span><span className="dim">{formatRelative(item.completedAt / 1000) || "-"}</span><span className={seeds.tone}>{seeds.text}</span>
   </button>;
 }

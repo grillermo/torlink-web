@@ -104,6 +104,33 @@ describe("Downloads", () => {
     expect(view.onOpenHistory).toHaveBeenCalledWith("recent");
   });
 
+  it("opens a focused completed row exactly once for plain Enter", () => {
+    const view = renderDownloads();
+    const recentRow = view.getByRole("button", { name: /Recent/ });
+    fireEvent.click(recentRow);
+    view.onOpenHistory.mockClear();
+    recentRow.focus();
+
+    const defaultAllowed = fireEvent.keyDown(recentRow, { key: "Enter" });
+    if (defaultAllowed) fireEvent.click(recentRow);
+
+    expect(view.onOpenHistory).toHaveBeenCalledOnce();
+    expect(view.onOpenHistory).toHaveBeenCalledWith("recent");
+  });
+
+  it("does not open a focused completed row for Shift+Enter", () => {
+    const view = renderDownloads();
+    const recentRow = view.getByRole("button", { name: /Recent/ });
+    fireEvent.click(recentRow);
+    view.onOpenHistory.mockClear();
+    recentRow.focus();
+
+    const defaultAllowed = fireEvent.keyDown(recentRow, { key: "Enter", shiftKey: true });
+    if (defaultAllowed) fireEvent.click(recentRow);
+
+    expect(view.onOpenHistory).not.toHaveBeenCalled();
+  });
+
   it("does not open a completed torrent when Enter targets a focused row action", () => {
     const view = renderDownloads();
     fireEvent.keyDown(window, { key: "ArrowUp" });

@@ -53,6 +53,8 @@ export function App({ children }: { children?: ReactNode } = {}) {
     () => parseRoute(location.pathname, location.search),
     [location.pathname, location.search],
   );
+  const activeDownloadId = useRef(route.downloadId);
+  activeDownloadId.current = route.downloadId;
   const { view, section, query } = route;
   const prompt = overlayToPrompt(route.overlay);
   const settingsOpen = route.overlay === "settings";
@@ -198,7 +200,7 @@ export function App({ children }: { children?: ReactNode } = {}) {
 
   const removeDownloadedItem = useCallback(async (item: HistoryItem): Promise<boolean> => {
     const result = await removeHistory(item.id);
-    if (result.ok) closeDownloadDetail();
+    if (result.ok && activeDownloadId.current === item.id) closeDownloadDetail();
     return result.ok;
   }, [closeDownloadDetail, removeHistory]);
 

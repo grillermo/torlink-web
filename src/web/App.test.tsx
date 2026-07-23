@@ -543,6 +543,25 @@ describe("App downloaded torrent details", () => {
     expect(currentPath(view)).toBe("/downloads");
   });
 
+  it("keeps a newer route after successful history removal finishes", async () => {
+    const removal = deferred<ActionResponse>();
+    mocks.post.mockImplementation((path: string) => path === "/api/history/abc/delete"
+      ? removal.promise
+      : Promise.resolve({ ok: true }));
+    const view = hydrateNative(detailState, "/downloads/abc");
+
+    fireEvent.click(view.getByRole("button", { name: "remove" }));
+    fireEvent.click(view.container.querySelector('.sidebar-button[aria-label="Seeding"]')!);
+    expect(currentPath(view)).toBe("/seeding");
+
+    await act(async () => {
+      removal.resolve({ ok: true });
+      await removal.promise;
+    });
+
+    expect(currentPath(view)).toBe("/seeding");
+  });
+
   it("keeps details open and shows the notice after failed history removal", async () => {
     mocks.post.mockImplementation((path: string) => Promise.resolve(
       path === "/api/history/abc/delete"
