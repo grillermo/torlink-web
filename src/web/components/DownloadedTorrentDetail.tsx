@@ -33,7 +33,7 @@ export function DownloadedTorrentDetail({
 }: DownloadedTorrentDetailProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || !isPlainShortcut(event)) return;
+      if (event.key !== "Escape" || event.shiftKey || !isPlainShortcut(event)) return;
       event.preventDefault();
       onBack();
     };
@@ -58,7 +58,7 @@ export function DownloadedTorrentDetail({
         <div className="row download-detail-header">
           <strong>{cleanText(item.name)}</strong>
           <span className={seed?.status === "seeding" ? "good" : "dim"}>
-            {seed ? `(${seed.status})` : "completed"}
+            {seed?.status ?? "completed"}
           </span>
         </div>
 

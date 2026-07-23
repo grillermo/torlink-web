@@ -992,8 +992,19 @@ body {
 }
 
 .download-detail-header {
+  min-width: 0;
   justify-content: space-between;
   gap: 1ch;
+}
+
+.download-detail-header strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.download-detail-header span {
+  flex: none;
 }
 
 .download-detail-row {

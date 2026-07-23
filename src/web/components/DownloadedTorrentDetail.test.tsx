@@ -1,9 +1,19 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryItem } from "../../download/history";
 import type { SeedItem } from "../../download/types";
 import { DownloadedTorrentDetail } from "./DownloadedTorrentDetail";
+
+const themeCss = readFileSync("src/web/theme.css", "utf8");
+
+function ruleBody(selector: string): string {
+  const start = themeCss.indexOf(`.${selector}`);
+  expect(start, `expected .${selector} CSS rule`).toBeGreaterThanOrEqual(0);
+  const open = themeCss.indexOf("{", start);
+  return themeCss.slice(open + 1, themeCss.indexOf("}", open));
+}
 
 const item: HistoryItem = {
   id: "abc",
@@ -74,10 +84,23 @@ describe("DownloadedTorrentDetail", () => {
   it("renders matching live seeding statistics", () => {
     const view = renderDetail({ seed });
 
-    expect(view.getByText("seeding")).toBeTruthy();
+    expect(view.getAllByText("seeding")).toHaveLength(2);
     expect(view.getByText("512 B/s")).toBeTruthy();
     expect(view.getByText("2.00 KB")).toBeTruthy();
     expect(view.getByText("3")).toBeTruthy();
+  });
+
+  it("renders the seed status exactly in the detail header", () => {
+    const view = renderDetail({ seed });
+
+    expect(view.container.querySelector(".download-detail-header")?.textContent).toBe("Movieseeding");
+  });
+
+  it("keeps a long unbroken header name wrappable inside the Panel", () => {
+    renderDetail({ item: { ...item, name: "a".repeat(400) } });
+
+    expect(ruleBody("download-detail-header")).toContain("min-width: 0;");
+    expect(ruleBody("download-detail-header strong")).toContain("overflow-wrap: anywhere;");
   });
 
   it("renders a not-found state with a Back action", () => {
@@ -123,7 +146,7 @@ describe("DownloadedTorrentDetail", () => {
     expect(view.onBack).not.toHaveBeenCalled();
   });
 
-  it("goes Back by action and plain Escape only", () => {
+  it("goes Back by action and unmodified Escape only", () => {
     const view = renderDetail();
 
     fireEvent.click(view.getByRole("button", { name: "back" }));
@@ -131,6 +154,7 @@ describe("DownloadedTorrentDetail", () => {
     fireEvent.keyDown(window, { key: "Escape", ctrlKey: true });
     fireEvent.keyDown(window, { key: "Escape", altKey: true });
     fireEvent.keyDown(window, { key: "Escape", metaKey: true });
+    fireEvent.keyDown(window, { key: "Escape", shiftKey: true });
 
     expect(view.onBack).toHaveBeenCalledTimes(2);
   });
