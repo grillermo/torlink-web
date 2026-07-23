@@ -12,6 +12,7 @@ import {
   type SeedRecord,
 } from "./persist";
 import { saveHistory, saveHistorySync, type HistoryItem } from "./history";
+import { resolveDownloadPaths } from "./paths";
 import type { QueueItem, SeedItem } from "./types";
 import type { SourceId } from "../sources/types";
 
@@ -145,6 +146,7 @@ export class DownloadQueue extends EventEmitter {
         if (meta.name) it.name = meta.name;
         if (meta.total) it.totalBytes = meta.total;
         it.files = meta.files;
+        it.relativeFilePaths = meta.filePaths;
         this.changed();
         void this.persist();
       },
@@ -486,6 +488,7 @@ export class DownloadQueue extends EventEmitter {
   }
 
   private recordHistory(it: QueueItem): void {
+    const locations = resolveDownloadPaths(it.dir, it.relativeFilePaths ?? []);
     const rec: HistoryItem = {
       id: it.id,
       name: it.name,
@@ -495,6 +498,7 @@ export class DownloadQueue extends EventEmitter {
       sizeBytes: it.totalBytes,
       magnet: it.magnet,
       dir: it.dir,
+      ...locations,
       completedAt: Date.now(),
     };
     this.history = [rec, ...this.history.filter((h) => h.id !== it.id)].slice(0, HISTORY_MAX);

@@ -33,6 +33,7 @@ export interface QueueItem {
   seeders?: number;
   eta?: number;
   files?: number;
+  relativeFilePaths?: string[];
   error?: string;
   addedAt: number;
 }

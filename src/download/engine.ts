@@ -16,6 +16,7 @@ export interface TorrentMeta {
   name: string;
   total: number;
   files: number;
+  filePaths: string[];
   // The .torrent metadata (piece hashes), available once metadata arrives. We
   // persist it so a later re-seed can verify the on-disk file without having to
   // re-fetch metadata from the swarm (which a bare magnet would require).
@@ -103,6 +104,7 @@ export class TorrentEngine {
         name: torrent.name,
         total: torrent.length,
         files: torrent.files?.length ?? 0,
+        filePaths: torrent.files?.map((file) => file.path) ?? [],
         torrentFile: torrent.torrentFile,
       });
     });

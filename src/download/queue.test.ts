@@ -1,6 +1,31 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { DownloadQueue, strayDownload, kbpsToBytes } from "./queue";
+import type { AddHandlers } from "./engine";
 import type { HistoryItem } from "./history";
+
+const engine = vi.hoisted(() => ({
+  handlers: undefined as AddHandlers | undefined,
+}));
+
+vi.mock("./engine", () => ({
+  TorrentEngine: class {
+    add(
+      _id: string,
+      _source: string,
+      _dir: string,
+      handlers: AddHandlers,
+    ): void {
+      engine.handlers = handlers;
+    }
+
+    setLimits(): void {}
+    stats(): null {
+      return null;
+    }
+    remove(): void {}
+    destroy(): void {}
+  },
+}));
 
 function h(over: Partial<HistoryItem> = {}): HistoryItem {
   return {
@@ -39,6 +64,39 @@ describe("DownloadQueue seeding", () => {
     q.restoreSeeds([{ id: "h4", status: "paused" }]);
     expect(q.getSeed("h4")?.status).toBe("paused");
     expect(q.seedingCount).toBe(0);
+    q.suspend();
+  });
+});
+
+describe("DownloadQueue history", () => {
+  it("persists exact completed download locations from torrent metadata", () => {
+    const q = new DownloadQueue();
+    q.add(
+      {
+        id: "movie",
+        name: "Search result title",
+        description: "Source description",
+        magnet: "magnet:?xt=urn:btih:movie",
+      },
+      "/downloads",
+    );
+
+    engine.handlers?.onMetadata?.({
+      name: "Movie",
+      total: 123,
+      files: 2,
+      filePaths: ["Movie/Movie.mkv", "Movie/Subtitles/en.srt"],
+    });
+    engine.handlers?.onDone?.();
+
+    expect(q.getHistory()[0]).toMatchObject({
+      description: "Source description",
+      rootPath: "/downloads/Movie",
+      filePaths: [
+        "/downloads/Movie/Movie.mkv",
+        "/downloads/Movie/Subtitles/en.srt",
+      ],
+    });
     q.suspend();
   });
 });

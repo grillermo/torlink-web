@@ -15,6 +15,8 @@ export interface HistoryItem {
   sizeBytes: number;
   magnet: string;
   dir: string;
+  rootPath?: string;
+  filePaths?: string[];
   completedAt: number;
 }
 
