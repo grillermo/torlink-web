@@ -490,9 +490,10 @@ describe("App downloaded torrent details", () => {
     backView.unmount();
 
     const escapeView = hydrateNative(detailState, "/downloads/abc");
+    expect(escapeView.container.querySelector(".sidebar")?.classList.contains("focused")).toBe(false);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(currentPath(escapeView)).toBe("/downloads");
-    expect(escapeView.container.querySelector('[data-view="browser"]')).toBeTruthy();
+    expect(escapeView.container.querySelector(".sidebar")?.classList.contains("focused")).toBe(false);
   });
 
   it("renders matching live seed statistics", () => {
@@ -522,13 +523,23 @@ describe("App downloaded torrent details", () => {
   });
 
   it("closes details after successful history removal", async () => {
-    mocks.post.mockResolvedValue({ ok: true });
+    const removal = deferred<ActionResponse>();
+    mocks.post.mockImplementation((path: string) => path === "/api/history/abc/delete"
+      ? removal.promise
+      : Promise.resolve({ ok: true }));
     const view = hydrateNative(detailState, "/downloads/abc");
 
     fireEvent.click(view.getByRole("button", { name: "remove" }));
-    await act(async () => { await Promise.resolve(); });
 
     expect(mocks.post).toHaveBeenCalledWith("/api/history/abc/delete", undefined);
+    expect(currentPath(view)).toBe("/downloads/abc");
+    expect(view.getByText("A full source description.")).toBeTruthy();
+
+    await act(async () => {
+      removal.resolve({ ok: true });
+      await removal.promise;
+    });
+
     expect(currentPath(view)).toBe("/downloads");
   });
 

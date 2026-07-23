@@ -104,15 +104,25 @@ describe("Downloads", () => {
     expect(view.onOpenHistory).toHaveBeenCalledWith("recent");
   });
 
-  it("does not open a completed torrent from its row actions", () => {
+  it("does not open a completed torrent when Enter targets a focused row action", () => {
     const view = renderDownloads();
     fireEvent.keyDown(window, { key: "ArrowUp" });
 
-    fireEvent.click(view.getByRole("button", { name: "download again" }));
+    const downloadAgain = view.getByRole("button", { name: "download again" });
+    downloadAgain.focus();
+    fireEvent.keyDown(downloadAgain, { key: "Enter" });
+    expect(view.onOpenHistory).not.toHaveBeenCalled();
+
+    fireEvent.click(downloadAgain);
     expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "recent" }));
     expect(view.onOpenHistory).not.toHaveBeenCalled();
 
-    fireEvent.click(view.getByRole("button", { name: "remove" }));
+    const remove = view.getByRole("button", { name: "remove" });
+    remove.focus();
+    fireEvent.keyDown(remove, { key: "Enter" });
+    expect(view.onOpenHistory).not.toHaveBeenCalled();
+
+    fireEvent.click(remove);
     expect(view.store.removeHistory).toHaveBeenCalledWith("recent");
     expect(view.onOpenHistory).not.toHaveBeenCalled();
   });

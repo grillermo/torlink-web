@@ -67,8 +67,11 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
   useEffect(() => {
     if (!focused || total === 0) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      const tag = (event.target as HTMLElement | null)?.tagName?.toLowerCase();
+      const target = event.target;
+      const element = target instanceof HTMLElement ? target : null;
+      const tag = element?.tagName.toLowerCase();
       if (tag === "input" || tag === "textarea" || event.isComposing) return;
+      if (element?.closest(".row-actions")) return;
       if (!isPlainShortcut(event)) return;
       if (event.key === "ArrowUp" || event.key === "k") { event.preventDefault(); setCursor(wrapStep(clamped, -1, total)); return; }
       if (event.key === "ArrowDown" || event.key === "j") { event.preventDefault(); setCursor(wrapStep(clamped, 1, total)); return; }
