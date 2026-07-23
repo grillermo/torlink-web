@@ -985,3 +985,39 @@ body {
     transition-duration: var(--dur-instant);
   }
 }
+
+.download-detail {
+  min-width: 0;
+  width: min(80ch, 100%);
+}
+
+.download-detail-header {
+  justify-content: space-between;
+  gap: 1ch;
+}
+
+.download-detail-row {
+  display: grid;
+  gap: 1ch;
+  grid-template-columns: 12ch minmax(0, 1fr);
+}
+
+.download-detail-value,
+.download-detail-description,
+.download-detail-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.download-detail-files {
+  margin: 0;
+  padding-left: 4ch;
+}
+
+@media (max-width: 700px) {
+  .download-detail-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
