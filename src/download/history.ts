@@ -9,6 +9,7 @@ export const HISTORY_CAP = 500;
 export interface HistoryItem {
   id: string;
   name: string;
+  description?: string;
   source?: SourceId;
   seeders?: number;
   sizeBytes: number;

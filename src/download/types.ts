@@ -20,6 +20,7 @@ export interface SeedItem {
 export interface QueueItem {
   id: string;
   name: string;
+  description?: string;
   source?: SourceId;
   magnet: string;
   dir: string;

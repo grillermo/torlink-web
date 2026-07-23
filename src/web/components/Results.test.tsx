@@ -24,7 +24,7 @@ const state: AppState = {
 };
 
 const results: TorrentResult[] = [
-  { infoHash: "one", name: "Movie small", sizeBytes: 1_000, seeders: 2, leechers: 1, source: "yts", magnet: "magnet:?one", added: 1 },
+  { infoHash: "one", name: "Movie small", sizeBytes: 1_000, seeders: 2, leechers: 1, source: "yts", magnet: "magnet:?one", added: 1, description: "Source description" },
   { infoHash: "two", name: "Movie large", sizeBytes: 2_000, seeders: 8, leechers: 3, source: "tpb-movies", magnet: "magnet:?two", added: 2 },
   { infoHash: "three", name: "Game", sizeBytes: 3_000, seeders: 4, leechers: 0, source: "fitgirl", magnet: "magnet:?three", added: 3 },
 ];
@@ -92,6 +92,18 @@ describe("Results", () => {
     view.unmount();
     fireEvent.keyDown(window, { key: "d" });
     expect(view.store.startDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes a result description to the download action", () => {
+    search.current = { ...search.current, results };
+    const view = renderResults();
+
+    fireEvent.keyDown(window, { key: "d" });
+
+    expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({
+      id: "one",
+      description: "Source description",
+    }));
   });
 
   it("activates content when a result is clicked from the inactive region", () => {

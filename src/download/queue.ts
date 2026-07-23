@@ -46,6 +46,7 @@ const HISTORY_MAX = 500;
 export interface AddInput {
   id: string;
   name: string;
+  description?: string;
   magnet: string;
   source?: SourceId;
   sizeBytes?: number;
@@ -104,6 +105,7 @@ export class DownloadQueue extends EventEmitter {
       : {
           id: input.id,
           name: input.name,
+          description: input.description,
           source: input.source,
           magnet: input.magnet,
           dir,
@@ -487,6 +489,7 @@ export class DownloadQueue extends EventEmitter {
     const rec: HistoryItem = {
       id: it.id,
       name: it.name,
+      description: it.description,
       source: it.source,
       seeders: it.seeders,
       sizeBytes: it.totalBytes,

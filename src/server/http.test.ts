@@ -140,6 +140,24 @@ describe("torlink http server", () => {
     expect(res.status).toBe(400);
   });
 
+  it("passes an optional source description to the download queue", async () => {
+    const { base, core } = await start();
+    const startDownload = vi.spyOn(core, "startDownload").mockResolvedValue({ ok: true, notice: "" });
+    await fetch(`${base}/api/downloads`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: "described",
+        name: "Described",
+        magnet: "magnet:?xt=urn:btih:described",
+        description: "Source description",
+      }),
+    });
+    expect(startDownload).toHaveBeenCalledWith(expect.objectContaining({
+      description: "Source description",
+    }));
+  });
+
   it("rejects download bodies larger than 1 MiB", async () => {
     const { base } = await start();
     const res = await fetch(`${base}/api/downloads`, {

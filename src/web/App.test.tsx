@@ -273,6 +273,7 @@ describe("App actions", () => {
       magnet: "magnet:?xt=urn:btih:one",
       source: "solid" as const,
       sizeBytes: 123,
+      description: "Source description",
     };
     act(() => currentStore!.startDownload(input));
     expect(mocks.post).toHaveBeenCalledWith("/api/downloads", input);

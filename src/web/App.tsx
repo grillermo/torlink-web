@@ -153,6 +153,7 @@ export function App({ children }: { children?: ReactNode } = {}) {
     name: string;
     magnet: string;
     source?: SourceId;
+    description?: string;
     sizeBytes?: number;
     seeders?: number;
   }) => {

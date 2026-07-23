@@ -79,7 +79,7 @@ export function Downloads() {
         else if (event.key === "p") toggleDownload(activeItem.id, activeItem.status === "paused" ? "resume" : "pause");
         else if (event.key === "Enter" && activeItem.status === "failed") { event.preventDefault(); showError(activeItem); }
       } else if (recentItem) {
-        if (event.key === "Enter" || event.key === "d") startDownload({ id: recentItem.id, name: recentItem.name, magnet: recentItem.magnet, source: recentItem.source, sizeBytes: recentItem.sizeBytes, seeders: recentItem.seeders });
+        if (event.key === "Enter" || event.key === "d") startDownload({ id: recentItem.id, name: recentItem.name, magnet: recentItem.magnet, source: recentItem.source, description: recentItem.description, sizeBytes: recentItem.sizeBytes, seeders: recentItem.seeders });
         else if (event.key === "c") removeHistory(recentItem.id);
       }
     };
@@ -92,7 +92,7 @@ export function Downloads() {
     if (item.status === "failed") showError(item);
   };
   const enterRecent = (item: HistoryItem): void => {
-    startDownload({ id: item.id, name: item.name, magnet: item.magnet, source: item.source, sizeBytes: item.sizeBytes, seeders: item.seeders });
+    startDownload({ id: item.id, name: item.name, magnet: item.magnet, source: item.source, description: item.description, sizeBytes: item.sizeBytes, seeders: item.seeders });
   };
   const activeActions = (item: QueueItem): RowAction[] => item.status === "failed"
     ? [

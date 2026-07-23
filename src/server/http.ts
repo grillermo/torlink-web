@@ -33,6 +33,7 @@ interface DownloadInput {
   name?: unknown;
   magnet?: unknown;
   source?: unknown;
+  description?: unknown;
   sizeBytes?: unknown;
   seeders?: unknown;
 }
@@ -202,6 +203,9 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
         name: body.name,
         magnet: body.magnet,
         source: typeof body.source === "string" ? body.source as SourceId : undefined,
+        description: typeof body.description === "string" && body.description.trim()
+          ? body.description
+          : undefined,
         sizeBytes: typeof body.sizeBytes === "number" ? body.sizeBytes : undefined,
         seeders: typeof body.seeders === "number" ? body.seeders : undefined,
       });
