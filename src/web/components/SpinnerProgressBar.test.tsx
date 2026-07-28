@@ -109,4 +109,10 @@ describe("All results layout", () => {
 
     expect(rule?.style.width).toBe("100%");
   });
+
+  it("lets every panel in the downloads content slot fill its available width", () => {
+    const rule = parsedRule('.content-slot[data-section="downloads"] .panel');
+
+    expect(rule?.style.width).toBe("100%");
+  });
 });
