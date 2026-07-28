@@ -433,6 +433,12 @@ body {
   flex: 1;
 }
 
+/* /all is the primary browsing surface: let its search and results panels
+   use the full content column while other sections retain their terminal cap. */
+.content-slot[data-section="all"] .panel {
+  width: 100%;
+}
+
 .overlay-slot {
   flex: 1;
   display: grid;

@@ -16,6 +16,17 @@ function ruleBody(selector: string): string {
   return themeCss.slice(open + 1, themeCss.indexOf("}", open));
 }
 
+function parsedRule(selector: string): CSSStyleRule | undefined {
+  const style = document.createElement("style");
+  style.textContent = themeCss;
+  document.head.append(style);
+  const rule = [...(style.sheet?.cssRules ?? [])].find((candidate): candidate is CSSStyleRule =>
+    candidate instanceof CSSStyleRule && candidate.selectorText === selector,
+  );
+  style.remove();
+  return rule;
+}
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -89,5 +100,13 @@ describe("ProgressBar", () => {
     expect(ruleBody("bar-sheen-low")).toContain("color: color-mix(in oklch, var(--bar-base-color) 76%, var(--color-bright));");
     expect(ruleBody("bar-sheen-mid")).toContain("color: color-mix(in oklch, var(--bar-base-color) 52%, var(--color-bright));");
     expect(ruleBody("bar-sheen-peak")).toContain("color: var(--color-bright);");
+  });
+});
+
+describe("All results layout", () => {
+  it("lets every panel in the all content slot fill its available width", () => {
+    const rule = parsedRule('.content-slot[data-section="all"] .panel');
+
+    expect(rule?.style.width).toBe("100%");
   });
 });
