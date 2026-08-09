@@ -32,7 +32,7 @@ New endpoint in `src/server/http.ts`. Accepts the raw file bytes as the request 
 
 This endpoint does not start anything. It parses, stores metadata, and reports.
 
-`parse-torrent` is currently a transitive dependency of `webtorrent`; it becomes a direct dependency in `package.json`.
+`parse-torrent` is already a direct dependency (`^11.0.21`); no dependency change is needed.
 
 ### Hop 2 — start: existing `POST /api/downloads`
 
@@ -60,7 +60,9 @@ Falling back to the magnet keeps behavior identical when no metadata file exists
 ## Components
 
 - `src/web/components/UploadTorrentButton.tsx` — new. Renders the button plus its hidden file input, reads the picked file, posts it, and dispatches to `startDownload` or a notice. Self-contained: its only inputs are the store's `startDownload` and `setNotice`.
-- `src/web/components/Downloads.tsx` — renders `<UploadTorrentButton />` in the panel header.
+- `src/web/components/Panel.tsx` — gains an optional `action?: ReactNode` prop. The panel title is a fixed-width ASCII box rule whose fill is computed from the title length, so a button cannot live in that line without breaking the box. `action` renders instead as a right-aligned row at the top of the panel body — visually the panel header, structurally outside the rule.
+- `src/web/components/Downloads.tsx` — passes `<UploadTorrentButton />` as the panel's `action`.
+- `src/web/theme.css` — a `.panel-action-row` rule for that row.
 - `src/web/api.ts` — an `uploadTorrent(file: File)` helper returning the parsed response, alongside the existing `post`.
 - `src/server/http.ts` — the `/api/torrents` route, a `readBinary` reader beside `readJson`, and a torrent-response type.
 - `src/download/queue.ts` — `startEngine` source preference.
