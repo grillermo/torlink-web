@@ -51,8 +51,13 @@ interface ValidDownloadInput extends DownloadInput {
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { "content-type": "application/json" });
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(body));
+}
+
+function sendDownloadNotFound(res: ServerResponse): void {
+  res.writeHead(404, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: "not found" }));
 }
 
 function readJson(req: IncomingMessage): Promise<unknown> {
@@ -211,13 +216,13 @@ function serveDownload(res: ServerResponse, filePath: string): void {
     stat = statSync(filePath);
     if (!stat.isFile()) throw new Error("not a file");
   } catch {
-    sendJson(res, 404, { error: "not found" });
+    sendDownloadNotFound(res);
     return;
   }
 
   const stream = createReadStream(filePath);
   stream.once("error", () => {
-    if (!res.headersSent) sendJson(res, 404, { error: "not found" });
+    if (!res.headersSent) sendDownloadNotFound(res);
     else res.destroy();
   });
   stream.once("open", () => {
@@ -245,7 +250,7 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
     if (pathname === "/download" || pathname.startsWith("/download/")) {
       const match = /^\/download\/([^/]+)\/([^/]+)$/.exec(pathname);
       if (req.method !== "GET" || !match) {
-        sendJson(res, 404, { error: "not found" });
+        sendDownloadNotFound(res);
         return;
       }
 
@@ -253,14 +258,14 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
       const rawIndex = match[2]!;
       const index = Number(rawIndex);
       if (id === undefined || !/^(0|[1-9]\d*)$/.test(rawIndex) || !Number.isSafeInteger(index)) {
-        sendJson(res, 404, { error: "not found" });
+        sendDownloadNotFound(res);
         return;
       }
 
       const item = opts.core.queue.getHistory().find((candidate) => candidate.id === id);
       const filePath = item?.filePaths?.[index];
       if (!filePath) {
-        sendJson(res, 404, { error: "not found" });
+        sendDownloadNotFound(res);
         return;
       }
 

@@ -230,6 +230,7 @@ describe("torlink http server", () => {
     const { base } = await start();
     const res = await fetch(`${base}/api/nope`);
     expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
   });
 
   it("serves the SPA", async () => {
