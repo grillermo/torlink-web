@@ -8,13 +8,19 @@ export interface AppState {
   seeds: SeedItem[];
   history: HistoryItem[];
   config: Config;
+  publicBaseUrl?: string;
 }
 
-export function snapshot(queue: DownloadQueue, config: Config): AppState {
+export function snapshot(
+  queue: DownloadQueue,
+  config: Config,
+  publicBaseUrl?: string,
+): AppState {
   return {
     queue: queue.getItems(),
     seeds: queue.getSeeds(),
     history: queue.getHistory(),
     config,
+    ...(publicBaseUrl ? { publicBaseUrl } : {}),
   };
 }

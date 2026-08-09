@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ServerResponse, type Server } from "node:http";
@@ -60,12 +60,12 @@ interface Ctx {
 const ctxs: Ctx[] = [];
 const eventStreams: EventStream[] = [];
 
-async function start(): Promise<Ctx> {
+async function start(options: { publicBaseUrl?: string } = {}): Promise<Ctx> {
   const core = await Core.boot();
   const webRoot = mkdtempSync(join(tmpdir(), "torlink-web-"));
   writeFileSync(join(webRoot, "index.html"), "<p>torlink</p>");
   const ctx: Partial<Ctx> = { core, webRoot };
-  const server = createTorlinkServer({ core, webRoot });
+  const server = createTorlinkServer({ core, webRoot, ...options });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const addr = server.address();
   if (!addr || typeof addr === "string") throw new Error("no port");
@@ -95,6 +95,137 @@ afterAll(() => {
 });
 
 describe("torlink http server", () => {
+  it("serves one recorded file with attachment headers", async () => {
+    const { base, core, webRoot } = await start();
+    const file = join(webRoot, "movie.mkv");
+    writeFileSync(file, "movie bytes");
+    core.queue.restoreHistory([{
+      id: "single-id",
+      name: "Movie",
+      sizeBytes: 11,
+      magnet: "magnet:?xt=urn:btih:single-id",
+      dir: webRoot,
+      filePaths: [file],
+      completedAt: 1,
+    }]);
+
+    const res = await fetch(`${base}/download/single-id/0`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/octet-stream");
+    expect(res.headers.get("content-length")).toBe("11");
+    expect(res.headers.get("content-disposition"))
+      .toBe("attachment; filename*=UTF-8''movie.mkv");
+    expect(await res.text()).toBe("movie bytes");
+  });
+
+  it("serves each recorded file in a multi-file torrent by index", async () => {
+    const { base, core, webRoot } = await start();
+    const first = join(webRoot, "episode-1.mkv");
+    const second = join(webRoot, "episode-2.mkv");
+    writeFileSync(first, "first");
+    writeFileSync(second, "second");
+    core.queue.restoreHistory([{
+      id: "multi/id",
+      name: "Series",
+      sizeBytes: 11,
+      magnet: "magnet:?xt=urn:btih:multi-id",
+      dir: webRoot,
+      filePaths: [first, second],
+      completedAt: 1,
+    }]);
+
+    expect(await (await fetch(`${base}/download/multi%2Fid/0`)).text()).toBe("first");
+    expect(await (await fetch(`${base}/download/multi%2Fid/1`)).text()).toBe("second");
+  });
+
+  it("includes the configured public base URL in SSE state", async () => {
+    const { base } = await start({ publicBaseUrl: "https://files.example.test" });
+    const stream = await openEventStream(base);
+
+    expect(await stream.next()).toMatchObject({
+      event: "state",
+      data: { publicBaseUrl: "https://files.example.test" },
+    });
+  });
+
+  it("returns 404 for every invalid or unavailable download target", async () => {
+    const { base, core, webRoot } = await start();
+    const directory = join(webRoot, "directory");
+    const present = join(webRoot, "present.mkv");
+    mkdirSync(directory);
+    writeFileSync(present, "present");
+    core.queue.restoreHistory([
+      {
+        id: "present-id",
+        name: "Present",
+        sizeBytes: 7,
+        magnet: "magnet:?xt=urn:btih:present-id",
+        dir: webRoot,
+        filePaths: [present],
+        completedAt: 1,
+      },
+      {
+        id: "legacy-id",
+        name: "Legacy",
+        sizeBytes: 1,
+        magnet: "magnet:?xt=urn:btih:legacy-id",
+        dir: webRoot,
+        completedAt: 1,
+      },
+      {
+        id: "empty-id",
+        name: "Empty",
+        sizeBytes: 1,
+        magnet: "magnet:?xt=urn:btih:empty-id",
+        dir: webRoot,
+        filePaths: [],
+        completedAt: 1,
+      },
+      {
+        id: "missing-id",
+        name: "Missing",
+        sizeBytes: 1,
+        magnet: "magnet:?xt=urn:btih:missing-id",
+        dir: webRoot,
+        filePaths: [join(webRoot, "gone.mkv")],
+        completedAt: 1,
+      },
+      {
+        id: "directory-id",
+        name: "Directory",
+        sizeBytes: 1,
+        magnet: "magnet:?xt=urn:btih:directory-id",
+        dir: webRoot,
+        filePaths: [directory],
+        completedAt: 1,
+      },
+    ]);
+
+    const paths = [
+      "/download",
+      "/download/",
+      "/download/%/0",
+      "/download/unknown-id/0",
+      "/download/legacy-id/0",
+      "/download/empty-id/0",
+      "/download/missing-id/0",
+      "/download/directory-id/0",
+      "/download/present-id/1",
+      "/download/legacy-id/-1",
+      "/download/legacy-id/nope",
+      "/download/legacy-id/1.5",
+      "/download/legacy-id/1/extra",
+      "/download/legacy-id/9007199254740992",
+    ];
+
+    for (const path of paths) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.status, path).toBe(404);
+      expect(res.headers.get("content-type"), path).toBe("application/json");
+    }
+  });
+
   it("returns 404 for unknown /api routes", async () => {
     const { base } = await start();
     const res = await fetch(`${base}/api/nope`);

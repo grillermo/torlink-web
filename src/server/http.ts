@@ -6,7 +6,7 @@ import {
   type Server,
   type ServerResponse,
 } from "node:http";
-import { extname, resolve, sep } from "node:path";
+import { basename, extname, resolve, sep } from "node:path";
 import type { SourceId } from "../sources/types";
 import type { Core } from "./core";
 import { runSearchSse } from "./search";
@@ -29,6 +29,7 @@ class PayloadTooLargeError extends Error {}
 export interface TorlinkServerOptions {
   core: Core;
   webRoot: string;
+  publicBaseUrl?: string;
 }
 
 interface DownloadInput {
@@ -50,7 +51,7 @@ interface ValidDownloadInput extends DownloadInput {
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+  res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
 }
 
@@ -204,6 +205,31 @@ function serveStatic(res: ServerResponse, webRoot: string, pathname: string): vo
   });
 }
 
+function serveDownload(res: ServerResponse, filePath: string): void {
+  let stat;
+  try {
+    stat = statSync(filePath);
+    if (!stat.isFile()) throw new Error("not a file");
+  } catch {
+    sendJson(res, 404, { error: "not found" });
+    return;
+  }
+
+  const stream = createReadStream(filePath);
+  stream.once("error", () => {
+    if (!res.headersSent) sendJson(res, 404, { error: "not found" });
+    else res.destroy();
+  });
+  stream.once("open", () => {
+    res.writeHead(200, {
+      "content-type": MIME[extname(filePath)] ?? "application/octet-stream",
+      "content-length": String(stat.size),
+      "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(filePath))}`,
+    });
+    stream.pipe(res);
+  });
+}
+
 export function createTorlinkServer(opts: TorlinkServerOptions): Server {
   return createServer((req, res) => {
     void handle(req, res).catch(() => {
@@ -215,6 +241,32 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const { pathname } = url;
+
+    if (pathname === "/download" || pathname.startsWith("/download/")) {
+      const match = /^\/download\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (req.method !== "GET" || !match) {
+        sendJson(res, 404, { error: "not found" });
+        return;
+      }
+
+      const id = decodeActionId(match[1]!);
+      const rawIndex = match[2]!;
+      const index = Number(rawIndex);
+      if (id === undefined || !/^(0|[1-9]\d*)$/.test(rawIndex) || !Number.isSafeInteger(index)) {
+        sendJson(res, 404, { error: "not found" });
+        return;
+      }
+
+      const item = opts.core.queue.getHistory().find((candidate) => candidate.id === id);
+      const filePath = item?.filePaths?.[index];
+      if (!filePath) {
+        sendJson(res, 404, { error: "not found" });
+        return;
+      }
+
+      serveDownload(res, filePath);
+      return;
+    }
 
     if (!pathname.startsWith("/api/")) {
       if (req.method !== "GET") {
@@ -445,7 +497,7 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
         if (timer || closed) return;
         timer = setTimeout(() => {
           timer = null;
-          if (!closed) sendSse(res, "state", snapshot(opts.core.queue, opts.core.config));
+          if (!closed) sendSse(res, "state", snapshot(opts.core.queue, opts.core.config, opts.publicBaseUrl));
         }, 500);
       };
       const onCompleted = (name: string): void => {
@@ -466,7 +518,7 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
       opts.core.on("update", onUpdate);
       opts.core.on("completed", onCompleted);
       startSse(res);
-      if (!closed) sendSse(res, "state", snapshot(opts.core.queue, opts.core.config));
+      if (!closed) sendSse(res, "state", snapshot(opts.core.queue, opts.core.config, opts.publicBaseUrl));
       return;
     }
 
