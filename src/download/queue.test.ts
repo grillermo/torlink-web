@@ -1,3 +1,8 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+process.env.TORLINK_STATE_DIR = mkdtempSync(join(tmpdir(), "torlink-queue-state-"));
+
 import { describe, it, expect, vi } from "vitest";
 import { DownloadQueue, strayDownload, kbpsToBytes } from "./queue";
 import type { AddHandlers } from "./engine";
@@ -5,17 +10,19 @@ import type { HistoryItem } from "./history";
 
 const engine = vi.hoisted(() => ({
   handlers: undefined as AddHandlers | undefined,
+  adds: [] as Array<{ id: string; source: string; dir: string }>,
 }));
 
 vi.mock("./engine", () => ({
   TorrentEngine: class {
     add(
-      _id: string,
-      _source: string,
-      _dir: string,
+      id: string,
+      source: string,
+      dir: string,
       handlers: AddHandlers,
     ): void {
       engine.handlers = handlers;
+      engine.adds.push({ id, source, dir });
     }
 
     setLimits(): void {}
@@ -141,5 +148,49 @@ describe("strayDownload (missing-file safety-net)", () => {
 
   it("ignores a seed before metadata has arrived (total unknown)", () => {
     expect(strayDownload({ total: 0, progress: 0, speed: 0 })).toBe(false);
+  });
+});
+
+const persistHarness = vi.hoisted(() => ({ existing: new Set<string>() }));
+
+vi.mock("./persist", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./persist")>();
+  return {
+    ...actual,
+    torrentMetaExists: (id: string) => persistHarness.existing.has(id),
+    torrentMetaPath: (id: string) => `/meta/${id}.torrent`,
+    saveTorrentMeta: async () => {},
+  };
+});
+
+describe("DownloadQueue engine source", () => {
+  it("starts from the stored .torrent file when metadata is cached", () => {
+    engine.adds.length = 0;
+    persistHarness.existing.add("cached");
+    const q = new DownloadQueue();
+
+    q.add({ id: "cached", name: "Cached", magnet: "magnet:?xt=urn:btih:cached" }, "/downloads");
+
+    expect(engine.adds).toContainEqual({
+      id: "cached",
+      source: "/meta/cached.torrent",
+      dir: "/downloads",
+    });
+    persistHarness.existing.delete("cached");
+    q.suspend();
+  });
+
+  it("falls back to the magnet when no metadata is cached", () => {
+    engine.adds.length = 0;
+    const q = new DownloadQueue();
+
+    q.add({ id: "bare", name: "Bare", magnet: "magnet:?xt=urn:btih:bare" }, "/downloads");
+
+    expect(engine.adds).toContainEqual({
+      id: "bare",
+      source: "magnet:?xt=urn:btih:bare",
+      dir: "/downloads",
+    });
+    q.suspend();
   });
 });

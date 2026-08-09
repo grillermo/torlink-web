@@ -127,7 +127,10 @@ export class DownloadQueue extends EventEmitter {
   }
 
   private startEngine(item: QueueItem): void {
-    this.engine.add(item.id, item.magnet, item.dir, this.engineHandlers(item.id), this.trackers);
+    // Start from the stored .torrent metadata when we have it — no swarm
+    // round-trip to fetch metadata we already hold. Same rule as startSeeding.
+    const source = torrentMetaExists(item.id) ? torrentMetaPath(item.id) : item.magnet;
+    this.engine.add(item.id, source, item.dir, this.engineHandlers(item.id), this.trackers);
   }
 
   // One torrent serves an item across its whole life (download -> seed ->
