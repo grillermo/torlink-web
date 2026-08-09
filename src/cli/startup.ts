@@ -8,6 +8,10 @@ interface ClosableServer {
 
 type Exit = (code: number) => void;
 
+export function localAppUrl(port: number): string {
+  return `http://127.0.0.1:${port}/`;
+}
+
 export function parsePort(value: string | undefined): number {
   const port = Number(value);
   return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : 0;

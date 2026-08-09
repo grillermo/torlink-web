@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { parsePort, StartupLifecycle } from "./startup";
+import { localAppUrl, parsePort, StartupLifecycle } from "./startup";
+
+describe("localAppUrl", () => {
+  it("uses loopback and the actual bound port", () => {
+    expect(localAppUrl(43210)).toBe("http://127.0.0.1:43210/");
+  });
+});
 
 describe("parsePort", () => {
   it.each([
