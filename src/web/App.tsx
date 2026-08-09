@@ -454,6 +454,7 @@ export function App({ children }: { children?: ReactNode } = {}) {
                 ? <DownloadedTorrentDetail
                     item={downloadItem}
                     seed={downloadSeed}
+                    publicBaseUrl={state.publicBaseUrl}
                     onBack={closeDownloadDetail}
                     onDownloadAgain={(item) => startDownload({
                       id: item.id,

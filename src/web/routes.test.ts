@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downloadDetailPath, overlayPath, overlayToPrompt, parseRoute, promptToOverlay, sectionPath } from "./routes";
+import { downloadDetailPath, downloadFilePath, downloadFileUrl, overlayPath, overlayToPrompt, parseRoute, promptToOverlay, sectionPath } from "./routes";
 
 describe("parseRoute", () => {
   it("maps / to the splash", () => {
@@ -55,6 +55,12 @@ describe("path builders", () => {
     expect(overlayPath("all", "throttle-download", "x")).toBe("/all/throttle-download?q=x");
     expect(downloadDetailPath("hash value")).toBe("/downloads/hash%20value");
   });
+});
+
+it("builds encoded public file URLs", () => {
+  expect(downloadFilePath("a/b", 2)).toBe("/download/a%2Fb/2");
+  expect(downloadFileUrl("https://torlink.chiq.me/", "a/b", 2))
+    .toBe("https://torlink.chiq.me/download/a%2Fb/2");
 });
 
 describe("prompt mapping", () => {

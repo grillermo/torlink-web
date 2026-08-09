@@ -3,6 +3,7 @@ import type { HistoryItem } from "../../download/history";
 import type { SeedItem } from "../../download/types";
 import { cleanText, formatBytes, formatBytesPerSec, formatRelative } from "../../util/format";
 import { isPlainShortcut } from "../keyboard";
+import { downloadFileUrl } from "../routes";
 import { Panel } from "./Panel";
 import { RowActions } from "./RowActions";
 import { Rule } from "./Rule";
@@ -10,6 +11,7 @@ import { Rule } from "./Rule";
 export interface DownloadedTorrentDetailProps {
   item?: HistoryItem;
   seed?: SeedItem;
+  publicBaseUrl?: string;
   onBack(): void;
   onDownloadAgain(item: HistoryItem): void;
   onRemove(item: HistoryItem): Promise<boolean>;
@@ -27,6 +29,7 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
 export function DownloadedTorrentDetail({
   item,
   seed,
+  publicBaseUrl,
   onBack,
   onDownloadAgain,
   onRemove,
@@ -90,7 +93,12 @@ export function DownloadedTorrentDetail({
         <DetailRow label="Root">{item.rootPath ?? LEGACY_PATH_COPY}</DetailRow>
         <DetailRow label="Files">
           {item.filePaths ? <ol className="download-detail-files">
-            {item.filePaths.map((path, index) => <li className="download-detail-path" key={`${index}:${path}`}>{path}</li>)}
+            {item.filePaths.map((filePath, index) => <li className="download-detail-path" key={`${index}:${filePath}`}>
+              <span>{filePath}</span>{" "}
+              <a href={downloadFileUrl(publicBaseUrl ?? "https://localhost", item.id, index)}>
+                download to this device
+              </a>
+            </li>)}
           </ol> : LEGACY_PATH_COPY}
         </DetailRow>
 

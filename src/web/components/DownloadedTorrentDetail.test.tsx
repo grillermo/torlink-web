@@ -45,6 +45,7 @@ const seed: SeedItem = {
 function renderDetail(overrides: {
   item?: HistoryItem;
   seed?: SeedItem;
+  publicBaseUrl?: string;
   onBack?: () => void;
   onDownloadAgain?: (value: HistoryItem) => void;
   onRemove?: (value: HistoryItem) => Promise<boolean>;
@@ -56,6 +57,7 @@ function renderDetail(overrides: {
     <DownloadedTorrentDetail
       item={Object.prototype.hasOwnProperty.call(overrides, "item") ? overrides.item : item}
       seed={overrides.seed}
+      publicBaseUrl={overrides.publicBaseUrl}
       onBack={onBack}
       onDownloadAgain={onDownloadAgain}
       onRemove={onRemove}
@@ -118,6 +120,42 @@ describe("DownloadedTorrentDetail", () => {
     expect(view.getByText("No description available.")).toBeTruthy();
     expect(view.getAllByText("Unavailable for downloads completed before path tracking")).toHaveLength(2);
     expect(view.getByText("/downloads")).toBeTruthy();
+  });
+
+  it("renders one public link for a single-file torrent", () => {
+    const single = { ...item, filePaths: ["/downloads/Movie.mkv"] };
+    const view = renderDetail({
+      item: single,
+      publicBaseUrl: "https://torlink.chiq.me",
+    });
+
+    const links = view.getAllByRole("link", { name: "download to this device" });
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute("href"))
+      .toBe("https://torlink.chiq.me/download/abc/0");
+  });
+
+  it("renders one public link beside every multi-file path", () => {
+    const view = renderDetail({ publicBaseUrl: "https://torlink.chiq.me" });
+
+    const links = view.getAllByRole("link", { name: "download to this device" });
+    expect(links).toHaveLength(2);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "https://torlink.chiq.me/download/abc/0",
+      "https://torlink.chiq.me/download/abc/1",
+    ]);
+  });
+
+  it.each([
+    ["legacy", { ...item, filePaths: undefined }],
+    ["empty", { ...item, filePaths: [] }],
+  ])("renders no public link for %s paths", (_label, unavailable) => {
+    const view = renderDetail({
+      item: unavailable,
+      publicBaseUrl: "https://torlink.chiq.me",
+    });
+
+    expect(view.queryByRole("link", { name: "download to this device" })).toBeNull();
   });
 
   it("passes the exact history item to Download again", () => {

@@ -68,6 +68,14 @@ export function downloadDetailPath(id: string): string {
   return `/downloads/${encodeURIComponent(id)}`;
 }
 
+export function downloadFilePath(id: string, index: number): string {
+  return `/download/${encodeURIComponent(id)}/${encodeURIComponent(String(index))}`;
+}
+
+export function downloadFileUrl(baseUrl: string, id: string, index: number): string {
+  return `${baseUrl.replace(/\/+$/, "")}${downloadFilePath(id, index)}`;
+}
+
 export function overlayToPrompt(overlay: Overlay | null): PromptValue | null {
   if (overlay === "throttle-download") return "download";
   if (overlay === "throttle-upload") return "upload";
