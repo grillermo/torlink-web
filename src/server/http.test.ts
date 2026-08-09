@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ServerResponse, type Server } from "node:http";
+import { Buffer } from "node:buffer";
 const stateDir = mkdtempSync(join(tmpdir(), "torlink-http-state-"));
 process.env.TORLINK_STATE_DIR = stateDir;
 const { Core } = await import("./core");
@@ -196,6 +197,78 @@ describe("torlink http server", () => {
       }),
     });
     expect(res.status).toBe(413);
+  });
+
+  it("parses an uploaded .torrent into a download input", async () => {
+    const { base } = await start();
+    const pieces = Buffer.alloc(20, 1).toString("binary");
+    const info = `d6:lengthi16e4:name8:Uploaded12:piece lengthi16384e6:pieces20:${pieces}e`;
+    const bytes = Buffer.from(`d8:announce18:udp://tracker.test4:info${info}e`, "binary");
+
+    const res = await fetch(`${base}/api/torrents`, {
+      method: "POST",
+      headers: { "content-type": "application/x-bittorrent" },
+      body: bytes,
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(body.name).toBe("Uploaded");
+    expect(typeof body.id).toBe("string");
+    expect(body.magnet).toContain(`urn:btih:${body.id}`);
+    expect(body.sizeBytes).toBe(16);
+  });
+
+  it("rejects an upload that is not a torrent", async () => {
+    const { base } = await start();
+
+    const res = await fetch(`${base}/api/torrents`, {
+      method: "POST",
+      headers: { "content-type": "application/x-bittorrent" },
+      body: Buffer.from("definitely not a torrent"),
+    });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Not a valid .torrent file");
+  });
+
+  it("rejects an oversized .torrent upload", async () => {
+    const { base } = await start();
+
+    const res = await fetch(`${base}/api/torrents`, {
+      method: "POST",
+      headers: { "content-type": "application/x-bittorrent" },
+      body: Buffer.alloc(3 * 1024 * 1024),
+    });
+
+    expect(res.status).toBe(413);
+    expect((await res.json()).error).toBe("payload too large");
+  });
+
+  it("reports an uploaded torrent that is already downloading", async () => {
+    const { base, core } = await start();
+    const pieces = Buffer.alloc(20, 2).toString("binary");
+    const info = `d6:lengthi16e4:name5:Dupe!12:piece lengthi16384e6:pieces20:${pieces}e`;
+    const bytes = Buffer.from(`d8:announce18:udp://tracker.test4:info${info}e`, "binary");
+
+    const first = await (await fetch(`${base}/api/torrents`, {
+      method: "POST",
+      headers: { "content-type": "application/x-bittorrent" },
+      body: bytes,
+    })).json();
+    core.queue.add({ id: first.id, name: first.name, magnet: first.magnet }, "/downloads");
+
+    const res = await fetch(`${base}/api/torrents`, {
+      method: "POST",
+      headers: { "content-type": "application/x-bittorrent" },
+      body: bytes,
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.duplicate).toBe("queue");
+    expect(body.name).toBe("Dupe!");
   });
 
   it("exposes no endpoint that shuts the server down", async () => {

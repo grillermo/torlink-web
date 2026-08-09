@@ -1,4 +1,5 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
+import { Buffer } from "node:buffer";
 import {
   createServer,
   type IncomingMessage,
@@ -11,6 +12,7 @@ import type { Core } from "./core";
 import { runSearchSse } from "./search";
 import { snapshot } from "./state";
 import { sendSse, startSse } from "./sse";
+import { ingestTorrentFile } from "./torrent-upload";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -20,6 +22,7 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 const MAX_JSON_BODY_BYTES = 1024 * 1024;
+const MAX_TORRENT_BODY_BYTES = 2 * 1024 * 1024;
 
 class PayloadTooLargeError extends Error {}
 
@@ -88,6 +91,40 @@ function readJson(req: IncomingMessage): Promise<unknown> {
       } catch {
         resolve(null);
       }
+    });
+  });
+}
+
+// Same cap-and-abort shape as readJson, but the body here is raw .torrent bytes,
+// so it resolves a Buffer instead of parsed JSON.
+function readBinary(req: IncomingMessage): Promise<Buffer> {
+  const declaredLength = Number(req.headers["content-length"]);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_TORRENT_BODY_BYTES) {
+    req.resume();
+    return Promise.reject(new PayloadTooLargeError());
+  }
+
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let tooLarge = false;
+
+    req.on("data", (chunk: Buffer) => {
+      if (tooLarge) return;
+      size += chunk.length;
+      if (size > MAX_TORRENT_BODY_BYTES) {
+        tooLarge = true;
+        chunks.length = 0;
+        reject(new PayloadTooLargeError());
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.once("error", reject);
+    req.once("aborted", () => reject(new Error("request aborted")));
+    req.once("end", () => {
+      if (tooLarge) return;
+      resolve(Buffer.concat(chunks));
     });
   });
 }
@@ -221,6 +258,37 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
         ? await opts.core.startDownload(input, target)
         : await opts.core.startDownload(input);
       sendJson(res, result.ok ? 200 : 400, result);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/torrents") {
+      let bytes: Buffer;
+      try {
+        bytes = await readBinary(req);
+      } catch (error) {
+        if (error instanceof PayloadTooLargeError) {
+          sendJson(res, 413, { ok: false, error: "payload too large" });
+          return;
+        }
+        throw error;
+      }
+
+      const result = await ingestTorrentFile(bytes, opts.core.queue);
+      if (result.kind === "invalid") {
+        sendJson(res, 400, { ok: false, error: "Not a valid .torrent file" });
+        return;
+      }
+      if (result.kind === "duplicate") {
+        sendJson(res, 200, { ok: true, duplicate: result.where, name: result.name });
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        id: result.id,
+        name: result.name,
+        magnet: result.magnet,
+        sizeBytes: result.sizeBytes,
+      });
       return;
     }
 
