@@ -62,7 +62,11 @@ describe("Downloads", () => {
 
     fireEvent.click(view.getByRole("button", { name: /Recent/ }));
     fireEvent.keyDown(window, { key: "d" });
-    expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "recent" }));
+    expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({
+      id: "recent",
+      dir: "/downloads",
+      makeDefault: false,
+    }));
     fireEvent.keyDown(window, { key: "c" });
     expect(view.store.removeHistory).toHaveBeenCalledWith("recent");
     fireEvent.keyDown(window, { key: "x" });
@@ -141,7 +145,11 @@ describe("Downloads", () => {
     expect(view.onOpenHistory).not.toHaveBeenCalled();
 
     fireEvent.click(downloadAgain);
-    expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "recent" }));
+    expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({
+      id: "recent",
+      dir: "/downloads",
+      makeDefault: false,
+    }));
     expect(view.onOpenHistory).not.toHaveBeenCalled();
 
     const remove = view.getByRole("button", { name: "remove" });

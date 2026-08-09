@@ -36,6 +36,8 @@ interface DownloadInput {
   description?: unknown;
   sizeBytes?: unknown;
   seeders?: unknown;
+  dir?: unknown;
+  makeDefault?: unknown;
 }
 
 interface ValidDownloadInput extends DownloadInput {
@@ -95,7 +97,10 @@ function isDownloadInput(body: unknown): body is ValidDownloadInput {
   const input = body as DownloadInput;
   return [input.id, input.name, input.magnet].every(
     (value) => typeof value === "string" && value.trim().length > 0,
-  );
+  )
+    && (input.dir === undefined || typeof input.dir === "string")
+    && (input.makeDefault === undefined || typeof input.makeDefault === "boolean")
+    && (input.dir !== undefined || input.makeDefault === undefined);
 }
 
 function decodeActionId(value: string): string | undefined {
@@ -198,7 +203,10 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
         sendJson(res, 400, { error: "invalid input" });
         return;
       }
-      const result = await opts.core.startDownload({
+      const target = typeof body.dir === "string"
+        ? { dir: body.dir, makeDefault: body.makeDefault === true }
+        : undefined;
+      const input = {
         id: body.id,
         name: body.name,
         magnet: body.magnet,
@@ -208,7 +216,10 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
           : undefined,
         sizeBytes: typeof body.sizeBytes === "number" ? body.sizeBytes : undefined,
         seeders: typeof body.seeders === "number" ? body.seeders : undefined,
-      });
+      };
+      const result = target
+        ? await opts.core.startDownload(input, target)
+        : await opts.core.startDownload(input);
       sendJson(res, result.ok ? 200 : 400, result);
       return;
     }

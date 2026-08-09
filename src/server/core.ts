@@ -18,6 +18,11 @@ export interface ActionResult {
   notice: string;
 }
 
+export interface DownloadTarget {
+  dir?: string;
+  makeDefault?: boolean;
+}
+
 export class Core extends EventEmitter {
   private constructor(
     public config: Config,
@@ -46,9 +51,28 @@ export class Core extends EventEmitter {
     this.emit("update");
   }
 
-  async startDownload(input: AddInput): Promise<ActionResult> {
-    await fs.mkdir(this.config.downloadDir, { recursive: true }).catch(() => {});
-    this.queue.add(input, this.config.downloadDir);
+  async startDownload(input: AddInput, target?: DownloadTarget): Promise<ActionResult> {
+    let dir = this.config.downloadDir;
+    if (target?.dir !== undefined) {
+      const normalized = normalizeDownloadDir(target.dir);
+      if (!normalized) return { ok: false, notice: "Couldn't use folder." };
+      dir = normalized;
+      try {
+        await fs.mkdir(dir, { recursive: true });
+      } catch {
+        return { ok: false, notice: `Couldn't use folder: ${truncate(dir, 48)}` };
+      }
+      if (target.makeDefault) {
+        this.setConfig({
+          ...this.config,
+          downloadDir: dir,
+          downloadDirs: normalizeDirList(dir, this.config.downloadDirs),
+        });
+      }
+    } else {
+      await fs.mkdir(dir, { recursive: true }).catch(() => {});
+    }
+    this.queue.add(input, dir);
     return { ok: true, notice: `Added: ${truncate(cleanText(input.name), 40)}` };
   }
 

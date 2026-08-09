@@ -97,4 +97,52 @@ describe("FolderPrompt", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledOnce();
   });
+
+  it("selects remembered folders locally before confirming a download target", () => {
+    const onActivate = vi.fn();
+    const onConfirm = vi.fn();
+    const onRemove = vi.fn();
+    const view = render(<FolderPrompt
+      {...props}
+      mode="download-confirm"
+      onActivate={onActivate}
+      onConfirm={onConfirm}
+      onRemove={onRemove}
+    />);
+
+    expect(view.container.querySelector(".prompt-body > .accent")?.textContent).toContain("/home/me/Downloads");
+
+    fireEvent.click(view.getByRole("button", { name: "/mnt/media" }));
+    fireEvent.keyDown(window, { key: "d" });
+
+    expect(onActivate).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onRemove).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole("button", { name: "confirm" }));
+
+    expect(onConfirm).toHaveBeenCalledWith("/mnt/media");
+  });
+
+  it("adds a typed confirmation folder without confirming until the confirm action", () => {
+    const onAdd = vi.fn();
+    const onConfirm = vi.fn();
+    const view = render(<FolderPrompt
+      {...props}
+      mode="download-confirm"
+      onAdd={onAdd}
+      onConfirm={onConfirm}
+    />);
+
+    fireEvent.click(view.getByRole("button", { name: /add new folder/ }));
+    fireEvent.change(view.getByLabelText("Add download folder"), { target: { value: "/mnt/new" } });
+    fireEvent.click(view.getByRole("button", { name: "add" }));
+
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByRole("button", { name: "confirm" }));
+
+    expect(onConfirm).toHaveBeenCalledWith("/mnt/new");
+  });
 });

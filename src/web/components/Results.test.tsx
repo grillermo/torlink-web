@@ -84,7 +84,7 @@ describe("Results", () => {
     fireEvent.click(rows[1]!);
     expect(rows[1]?.getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(window, { key: "d" });
-    expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "two" }));
+    expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "two", confirmTarget: true }));
     fireEvent.doubleClick(rows[0]!);
     expect(view.getByText("Hash")).toBeTruthy();
     fireEvent.keyDown(window, { key: "y" });
@@ -103,6 +103,20 @@ describe("Results", () => {
     expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({
       id: "one",
       description: "Source description",
+      confirmTarget: true,
+    }));
+  });
+
+  it("requests confirmation from the result detail download shortcut", () => {
+    search.current = { ...search.current, results };
+    const view = renderResults();
+
+    fireEvent.doubleClick(view.getByRole("button", { name: /Movie small/ }));
+    fireEvent.keyDown(window, { key: "d" });
+
+    expect(view.store.startDownload).toHaveBeenCalledWith(expect.objectContaining({
+      id: "one",
+      confirmTarget: true,
     }));
   });
 

@@ -70,7 +70,7 @@ describe("Results touch actions", () => {
     const strip = view.getByRole("group", { name: "Result actions" });
 
     fireEvent.click(within(strip).getByRole("button", { name: "download" }));
-    expect(store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "one" }));
+    expect(store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "one", confirmTarget: true }));
     fireEvent.click(within(strip).getByRole("button", { name: "copy" }));
     expect(store.copyMagnet).toHaveBeenCalledWith({ name: "Movie small", magnet: "magnet:?one" });
   });
@@ -93,7 +93,7 @@ describe("Results touch actions", () => {
 
     fireEvent.click(view.getByRole("button", { name: "details" }));
     fireEvent.click(view.getByRole("button", { name: "download" }));
-    expect(store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "one" }));
+    expect(store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "one", confirmTarget: true }));
     fireEvent.click(view.getByRole("button", { name: "copy magnet" }));
     expect(store.copyMagnet).toHaveBeenCalledWith({ name: "Movie small", magnet: "magnet:?one" });
   });
@@ -144,7 +144,11 @@ describe("Downloads touch actions", () => {
     fireEvent.click(view.getByRole("button", { name: /Recent/ }));
     const strip = view.getByRole("group", { name: "Recent download actions" });
     fireEvent.click(within(strip).getByRole("button", { name: "download again" }));
-    expect(store.startDownload).toHaveBeenCalledWith(expect.objectContaining({ id: "recent" }));
+    expect(store.startDownload).toHaveBeenCalledWith(expect.objectContaining({
+      id: "recent",
+      dir: "/downloads",
+      makeDefault: false,
+    }));
     fireEvent.click(within(strip).getByRole("button", { name: "remove" }));
     expect(store.removeHistory).toHaveBeenCalledWith("recent");
     fireEvent.click(view.getByRole("button", { name: "clear all" }));

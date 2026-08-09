@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router";
 import type { HistoryItem } from "../download/history";
 import type { QueueItem } from "../download/types";
 import { parseMagnet } from "../sources/magnet";
-import type { SourceId } from "../sources/types";
 import { cleanText, truncate } from "../util/format";
 import { footerHints } from "./keymap";
 import { post, type ActionResponse } from "./api";
@@ -34,15 +33,30 @@ import {
   type Region,
   type Section,
   type SeedFocus,
+  type StartDownloadInput,
   type Store,
   type View,
 } from "./store";
 
 type ThrottleDirection = "download" | "upload";
 type Prompt = "folder" | "trackers" | ThrottleDirection;
+type PendingDownload = Omit<StartDownloadInput, "dir" | "makeDefault" | "confirmTarget">;
+type DownloadPostBody = PendingDownload & { dir?: string; makeDefault?: boolean };
 
 function responseNotice(result: ActionResponse): string | null {
   return result.notice ?? result.error ?? null;
+}
+
+function pendingDownloadInput(input: StartDownloadInput): PendingDownload {
+  const { confirmTarget: _confirmTarget, dir: _dir, makeDefault: _makeDefault, ...download } = input;
+  return download;
+}
+
+function downloadPostBody(input: StartDownloadInput): DownloadPostBody {
+  const download = pendingDownloadInput(input);
+  return input.dir === undefined
+    ? download
+    : { ...download, dir: input.dir, makeDefault: input.makeDefault === true };
 }
 
 export function App({ children }: { children?: ReactNode } = {}) {
@@ -69,6 +83,7 @@ export function App({ children }: { children?: ReactNode } = {}) {
     sequence: 0,
   });
   const [errorItem, setErrorItem] = useState<QueueItem | null>(null);
+  const [pendingDownload, setPendingDownload] = useState<PendingDownload | null>(null);
   const bootRedirectDone = useRef(false);
 
   useEffect(() => {
@@ -166,19 +181,36 @@ export function App({ children }: { children?: ReactNode } = {}) {
     return result;
   }, [publishReservedNotice, reserveNotice]);
 
-  const startDownload = useCallback((input: {
-    id: string;
-    name: string;
-    magnet: string;
-    source?: SourceId;
-    description?: string;
-    sizeBytes?: number;
-    seeders?: number;
-  }) => {
-    void runAction("/api/downloads", input);
+  const startDownload = useCallback((input: StartDownloadInput) => {
+    if (input.confirmTarget) {
+      setPendingDownload(pendingDownloadInput(input));
+      setPrompt("folder");
+      setRegion("content");
+      return;
+    }
+    void runAction("/api/downloads", downloadPostBody(input));
     setSection("downloads");
     setRegion("content");
-  }, [runAction, setSection]);
+  }, [runAction, setPrompt, setSection]);
+
+  const cancelFolderPrompt = useCallback(() => {
+    setPendingDownload(null);
+    setPrompt(null);
+  }, [setPrompt]);
+
+  const confirmDownloadTarget = useCallback((dir: string) => {
+    if (!pendingDownload) {
+      setPrompt(null);
+      return;
+    }
+    void runAction("/api/downloads", { ...pendingDownload, dir, makeDefault: true }).then((result) => {
+      if (!result.ok) return;
+      setPendingDownload(null);
+      setPrompt(null);
+      setSection("downloads");
+      setRegion("content");
+    });
+  }, [pendingDownload, runAction, setPrompt, setSection]);
 
   const cancelDownload = useCallback((id: string) => {
     void runAction(`/api/downloads/${encodeURIComponent(id)}/cancel`);
@@ -387,9 +419,11 @@ export function App({ children }: { children?: ReactNode } = {}) {
             {prompt === "folder" ? <FolderPrompt
               active={state.config.downloadDir}
               dirs={state.config.downloadDirs}
+              mode={pendingDownload ? "download-confirm" : "settings"}
               onActivate={(dir) => submitFolder("use", dir)}
               onAdd={(dir) => submitFolder("use", dir)}
-              onCancel={() => setPrompt(null)}
+              onCancel={pendingDownload ? cancelFolderPrompt : () => setPrompt(null)}
+              onConfirm={confirmDownloadTarget}
               onRemove={(dir) => submitFolder("remove", dir)}
               width={60}
             /> : null}
@@ -429,6 +463,8 @@ export function App({ children }: { children?: ReactNode } = {}) {
                       description: item.description,
                       sizeBytes: item.sizeBytes,
                       seeders: item.seeders,
+                      dir: item.dir,
+                      makeDefault: false,
                     })}
                     onRemove={removeDownloadedItem}
                   />

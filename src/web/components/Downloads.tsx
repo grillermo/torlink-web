@@ -84,7 +84,7 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
         else if (event.key === "Enter" && activeItem.status === "failed") { event.preventDefault(); showError(activeItem); }
       } else if (recentItem) {
         if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); onOpenHistory(recentItem.id); }
-        else if (event.key === "d") startDownload({ id: recentItem.id, name: recentItem.name, magnet: recentItem.magnet, source: recentItem.source, description: recentItem.description, sizeBytes: recentItem.sizeBytes, seeders: recentItem.seeders });
+        else if (event.key === "d") startDownload({ id: recentItem.id, name: recentItem.name, magnet: recentItem.magnet, source: recentItem.source, description: recentItem.description, sizeBytes: recentItem.sizeBytes, seeders: recentItem.seeders, dir: recentItem.dir, makeDefault: false });
         else if (event.key === "c") void removeHistory(recentItem.id);
       }
     };
@@ -97,7 +97,7 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
     if (item.status === "failed") showError(item);
   };
   const downloadAgain = (item: HistoryItem): void => {
-    startDownload({ id: item.id, name: item.name, magnet: item.magnet, source: item.source, description: item.description, sizeBytes: item.sizeBytes, seeders: item.seeders });
+    startDownload({ id: item.id, name: item.name, magnet: item.magnet, source: item.source, description: item.description, sizeBytes: item.sizeBytes, seeders: item.seeders, dir: item.dir, makeDefault: false });
   };
   const activeActions = (item: QueueItem): RowAction[] => item.status === "failed"
     ? [

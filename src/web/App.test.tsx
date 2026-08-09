@@ -106,6 +106,12 @@ function currentPath(view: ReturnType<typeof render>): string | null {
     ?? view.getByTestId("route-location").getAttribute("data-location");
 }
 
+function downloadPosts(): unknown[] {
+  return mocks.post.mock.calls
+    .filter(([path]) => path === "/api/downloads")
+    .map(([, body]) => body);
+}
+
 function appTree(): ReactNode {
   return <App><StoreProbe /></App>;
 }
@@ -327,6 +333,100 @@ describe("App actions", () => {
     expect(mocks.post).toHaveBeenCalledWith("/api/downloads", input);
   });
 
+  it("opens folder confirmation for result downloads and posts only after confirm", async () => {
+    const state = {
+      ...baseState,
+      config: { ...baseState.config, downloadDirs: ["/downloads", "/media"] },
+    };
+    const view = hydrate(state);
+    openBrowser();
+    mocks.post.mockClear();
+    const input = {
+      id: "one",
+      name: "one.iso",
+      magnet: "magnet:?xt=urn:btih:one",
+      source: "solid" as const,
+      sizeBytes: 123,
+      description: "Source description",
+      confirmTarget: true,
+    };
+
+    act(() => currentStore!.startDownload(input));
+
+    expect(view.container.querySelector('[data-overlay="folder"]')).toBeTruthy();
+    expect(view.container.querySelector(".prompt-body > .accent")?.textContent).toContain("/downloads");
+    expect(downloadPosts()).toEqual([]);
+
+    fireEvent.click(view.getByRole("button", { name: "/media" }));
+    expect(downloadPosts()).toEqual([]);
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "confirm" }));
+      await Promise.resolve();
+    });
+
+    expect(downloadPosts()).toEqual([{
+      id: "one",
+      name: "one.iso",
+      magnet: "magnet:?xt=urn:btih:one",
+      source: "solid",
+      sizeBytes: 123,
+      description: "Source description",
+      dir: "/media",
+      makeDefault: true,
+    }]);
+    expect(view.container.querySelector("[data-overlay]")).toBeNull();
+    expect(currentPath(view)).toBe("/downloads?q=ubuntu");
+  });
+
+  it("keeps a typed confirmation folder pending until confirm", async () => {
+    const view = hydrate();
+    openBrowser();
+    mocks.post.mockClear();
+
+    act(() => currentStore!.startDownload({
+      id: "typed",
+      name: "typed.iso",
+      magnet: "magnet:?xt=urn:btih:typed",
+      confirmTarget: true,
+    }));
+    fireEvent.click(view.getByRole("button", { name: /add new folder/ }));
+    fireEvent.change(view.getByLabelText("Add download folder"), { target: { value: "/typed" } });
+    fireEvent.click(view.getByRole("button", { name: "add" }));
+
+    expect(downloadPosts()).toEqual([]);
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "confirm" }));
+      await Promise.resolve();
+    });
+
+    expect(downloadPosts()).toEqual([{
+      id: "typed",
+      name: "typed.iso",
+      magnet: "magnet:?xt=urn:btih:typed",
+      dir: "/typed",
+      makeDefault: true,
+    }]);
+  });
+
+  it("cancels a pending confirmed download without posting", () => {
+    const view = hydrate();
+    openBrowser();
+    mocks.post.mockClear();
+
+    act(() => currentStore!.startDownload({
+      id: "cancelled",
+      name: "cancelled.iso",
+      magnet: "magnet:?xt=urn:btih:cancelled",
+      confirmTarget: true,
+    }));
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(view.container.querySelector("[data-overlay]")).toBeNull();
+    expect(downloadPosts()).toEqual([]);
+  });
+
   it("handles missing and rejected clipboard writes without throwing", async () => {
     const view = hydrate();
     openBrowser();
@@ -518,7 +618,10 @@ describe("App downloaded torrent details", () => {
       description: "A full source description.",
       sizeBytes: 1024,
       seeders: 12,
+      dir: "/downloads",
+      makeDefault: false,
     });
+    expect(view.container.querySelector("[data-overlay]")).toBeNull();
     expect(currentPath(view)).toBe("/downloads");
   });
 
