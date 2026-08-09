@@ -41,6 +41,7 @@ const originalCwd = process.cwd();
 const originalHost = process.env.HOST;
 const originalNoOpen = process.env.TORLINK_NO_OPEN;
 let dir = "";
+let processOn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -51,10 +52,12 @@ beforeEach(() => {
   process.chdir(dir);
   delete process.env.HOST;
   process.env.TORLINK_NO_OPEN = "1";
+  processOn = vi.spyOn(process, "on").mockImplementation(() => process);
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   process.chdir(originalCwd);
   rmSync(dir, { recursive: true, force: true });
   if (originalHost === undefined) delete process.env.HOST;
@@ -74,5 +77,6 @@ describe("startup public URL", () => {
       core: startup.core,
       publicBaseUrl: "https://files.example.test",
     }));
+    expect(processOn).toHaveBeenCalledTimes(3);
   });
 });

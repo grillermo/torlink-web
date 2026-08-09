@@ -1,8 +1,8 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, type ReadStream } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ServerResponse, type Server } from "node:http";
+import { get, ServerResponse, type Server } from "node:http";
 import { Buffer } from "node:buffer";
 const stateDir = mkdtempSync(join(tmpdir(), "torlink-http-state-"));
 process.env.TORLINK_STATE_DIR = stateDir;
@@ -18,6 +18,20 @@ const searchHarness = vi.hoisted(() => ({
   signals: [] as AbortSignal[],
   releases: [] as Array<() => void>,
 }));
+
+const downloadStreams = vi.hoisted(() => [] as ReadStream[]);
+
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...fs,
+    createReadStream: (...args: Parameters<typeof fs.createReadStream>) => {
+      const stream = fs.createReadStream(...args);
+      downloadStreams.push(stream);
+      return stream;
+    },
+  };
+});
 
 vi.mock("../sources/registry", () => ({
   SOURCES: [{
@@ -82,6 +96,7 @@ afterEach(async () => {
   searchHarness.calls.length = 0;
   searchHarness.signals.length = 0;
   searchHarness.releases.length = 0;
+  downloadStreams.length = 0;
   for (const stream of eventStreams.splice(0)) await stream.cancel();
   for (const ctx of ctxs.splice(0)) {
     await new Promise((resolve) => ctx.server.close(resolve));
@@ -117,6 +132,34 @@ describe("torlink http server", () => {
     expect(res.headers.get("content-disposition"))
       .toBe("attachment; filename*=UTF-8''movie.mkv");
     expect(await res.text()).toBe("movie bytes");
+  });
+
+  it("destroys the file stream when a download client aborts", async () => {
+    const { base, core, webRoot } = await start();
+    const file = join(webRoot, "large.mkv");
+    writeFileSync(file, Buffer.alloc(16 * 1024 * 1024));
+    core.queue.restoreHistory([{
+      id: "aborted-id",
+      name: "Aborted",
+      sizeBytes: 16 * 1024 * 1024,
+      magnet: "magnet:?xt=urn:btih:aborted-id",
+      dir: webRoot,
+      filePaths: [file],
+      completedAt: 1,
+    }]);
+
+    await new Promise<void>((resolve, reject) => {
+      const request = get(`${base}/download/aborted-id/0`, (response) => {
+        response.once("data", () => {
+          request.destroy();
+          resolve();
+        });
+      });
+      request.once("error", reject);
+    });
+    await waitForCondition(() => downloadStreams.at(-1)?.destroyed === true);
+
+    expect(downloadStreams.at(-1)?.destroyed).toBe(true);
   });
 
   it("serves each recorded file in a multi-file torrent by index", async () => {

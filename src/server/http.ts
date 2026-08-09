@@ -221,6 +221,7 @@ function serveDownload(res: ServerResponse, filePath: string): void {
   }
 
   const stream = createReadStream(filePath);
+  res.once("close", () => stream.destroy());
   stream.once("error", () => {
     if (!res.headersSent) sendDownloadNotFound(res);
     else res.destroy();
