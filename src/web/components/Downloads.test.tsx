@@ -5,6 +5,8 @@ import type { AppState } from "../../server/state";
 import { StoreContext, type Store } from "../store";
 import { Downloads } from "./Downloads";
 
+vi.mock("../api", () => ({ uploadTorrent: vi.fn() }));
+
 const state: AppState = {
   config: { downloadDir: "/downloads", downloadDirs: ["/downloads"], trackers: [], maxDownloadKbps: 0, maxUploadKbps: 0 },
   queue: [
@@ -36,6 +38,12 @@ function renderDownloads(overrides: Partial<Store> = {}) {
 afterEach(cleanup);
 
 describe("Downloads", () => {
+  it("offers the upload .torrent button in the panel header", () => {
+    const view = renderDownloads();
+
+    expect(view.getByRole("button", { name: /\.torrent/ })).toBeTruthy();
+  });
+
   it("keeps downloading, paused, failed, and recent rows in TUI order", () => {
     const view = renderDownloads();
     const text = view.container.textContent ?? "";

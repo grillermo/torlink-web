@@ -6,10 +6,11 @@ interface PanelProps {
   focused?: boolean;
   count?: string;
   height?: number;
+  action?: ReactNode;
   children: ReactNode;
 }
 
-export function Panel({ title, width, focused, count, height, children }: PanelProps) {
+export function Panel({ title, width, focused, count, height, action, children }: PanelProps) {
   const w = Math.max(10, width);
   const cap = title.charAt(0).toUpperCase() + title.slice(1);
   const label = count ? `${cap} ${count}` : cap;
@@ -24,7 +25,10 @@ export function Panel({ title, width, focused, count, height, children }: PanelP
       style={{ "--panel-width": `${w}ch`, ...(height ? { "--panel-height": `${height}lh` } : {}) } as CSSProperties}
     >
       <div className="panel-title"><span>╭─ </span><strong>{label}</strong><span>{` ${"─".repeat(fill)}╮`}</span></div>
-      <div className="col panel-body px">{children}</div>
+      <div className="col panel-body px">
+        {action ? <div className="row panel-action-row">{action}</div> : null}
+        {children}
+      </div>
     </section>
   );
 }

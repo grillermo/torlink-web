@@ -118,6 +118,10 @@ body {
   border-top: 0;
 }
 
+.panel-action-row {
+  justify-content: flex-end;
+}
+
 .panel.focused .panel-title,
 .panel.focused .panel-body {
   color: var(--color-accent);

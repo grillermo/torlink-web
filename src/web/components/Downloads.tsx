@@ -9,6 +9,7 @@ import { useStore } from "../store";
 import { Panel } from "./Panel";
 import { ProgressBar } from "./ProgressBar";
 import { RowActions, type RowAction } from "./RowActions";
+import { UploadTorrentButton } from "./UploadTorrentButton";
 
 const WIDTH = 80;
 
@@ -115,7 +116,7 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
   ];
 
   return <div className="col downloads-view">
-    <Panel title="downloads" width={WIDTH} focused={focused} count={active.length ? `(${active.length})` : undefined}>
+    <Panel title="downloads" width={WIDTH} focused={focused} count={active.length ? `(${active.length})` : undefined} action={<UploadTorrentButton />}>
       {total === 0 ? <span className="dim">No downloads yet. Find something and press d to grab it.</span> : <div className="col downloads-list">
         {active.map((item, index) => {
           const selected = index === clamped;
