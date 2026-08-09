@@ -1,11 +1,13 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ServerResponse, type Server } from "node:http";
 import { Buffer } from "node:buffer";
 const stateDir = mkdtempSync(join(tmpdir(), "torlink-http-state-"));
 process.env.TORLINK_STATE_DIR = stateDir;
+const { torrentMetaExists, torrentMetaPath } = await import("../download/persist");
+const { default: parseTorrent } = await import("parse-torrent");
 const { Core } = await import("./core");
 const { createTorlinkServer } = await import("./http");
 type CoreInstance = Awaited<ReturnType<typeof Core.boot>>;
@@ -207,7 +209,7 @@ describe("torlink http server", () => {
 
     const res = await fetch(`${base}/api/torrents`, {
       method: "POST",
-      headers: { "content-type": "application/x-bittorrent" },
+      headers: { "content-type": "application/x-bittorrent; charset=binary" },
       body: bytes,
     });
     const body = await res.json();
@@ -218,6 +220,26 @@ describe("torlink http server", () => {
     expect(typeof body.id).toBe("string");
     expect(body.magnet).toContain(`urn:btih:${body.id}`);
     expect(body.sizeBytes).toBe(16);
+    expect(readFileSync(torrentMetaPath(body.id))).toEqual(bytes);
+  });
+
+  it("rejects a torrent sent with the wrong content type without caching it", async () => {
+    const { base } = await start();
+    const pieces = Buffer.alloc(20, 3).toString("binary");
+    const info = `d6:lengthi16e4:name5:Wrong12:piece lengthi16384e6:pieces20:${pieces}e`;
+    const bytes = Buffer.from(`d8:announce18:udp://tracker.test4:info${info}e`, "binary");
+    const id = (await parseTorrent(bytes)).infoHash;
+    expect(torrentMetaExists(id)).toBe(false);
+
+    const res = await fetch(`${base}/api/torrents`, {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: bytes,
+    });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Not a valid .torrent file");
+    expect(torrentMetaExists(id)).toBe(false);
   });
 
   it("rejects an upload that is not a torrent", async () => {

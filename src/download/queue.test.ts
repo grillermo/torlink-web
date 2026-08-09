@@ -1,12 +1,20 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-process.env.TORLINK_STATE_DIR = mkdtempSync(join(tmpdir(), "torlink-queue-state-"));
-
-import { describe, it, expect, vi } from "vitest";
-import { DownloadQueue, strayDownload, kbpsToBytes } from "./queue";
+import { afterAll, describe, it, expect, vi } from "vitest";
 import type { AddHandlers } from "./engine";
 import type { HistoryItem } from "./history";
+
+const stateDir = mkdtempSync(join(tmpdir(), "torlink-queue-state-"));
+process.env.TORLINK_STATE_DIR = stateDir;
+const { saveQueue } = await import("./persist");
+const { saveHistory } = await import("./history");
+const { DownloadQueue, strayDownload, kbpsToBytes } = await import("./queue");
+
+afterAll(async () => {
+  await Promise.all([saveQueue([]), saveHistory([])]);
+  rmSync(stateDir, { recursive: true, force: true });
+});
 
 const engine = vi.hoisted(() => ({
   handlers: undefined as AddHandlers | undefined,

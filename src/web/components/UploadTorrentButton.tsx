@@ -42,6 +42,7 @@ export function UploadTorrentButton() {
   return <>
     <input
       accept=".torrent,application/x-bittorrent"
+      aria-hidden="true"
       className="visually-hidden"
       onChange={onPick}
       ref={input}

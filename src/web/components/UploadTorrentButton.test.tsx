@@ -83,6 +83,7 @@ describe("UploadTorrentButton", () => {
     const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
     const click = vi.spyOn(input, "click");
 
+    expect(input.getAttribute("aria-hidden")).toBe("true");
     fireEvent.click(view.getByRole("button", { name: /\.torrent/ }));
 
     expect(click).toHaveBeenCalledOnce();

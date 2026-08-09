@@ -262,6 +262,13 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
     }
 
     if (req.method === "POST" && pathname === "/api/torrents") {
+      const mediaType = req.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
+      if (mediaType !== "application/x-bittorrent") {
+        req.resume();
+        sendJson(res, 400, { ok: false, error: "Not a valid .torrent file" });
+        return;
+      }
+
       let bytes: Buffer;
       try {
         bytes = await readBinary(req);
