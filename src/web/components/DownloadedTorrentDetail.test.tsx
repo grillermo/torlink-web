@@ -81,6 +81,8 @@ describe("DownloadedTorrentDetail", () => {
     expect(view.getByText("/downloads/Movie/Subtitles/en.srt")).toBeTruthy();
     expect(view.getByText("magnet:?xt=urn:btih:abc")).toBeTruthy();
     expect(view.getByText("2")).toBeTruthy();
+    expect(view.getAllByRole("link", { name: "download to this device" })[0]!.getAttribute("href"))
+      .toBe("https://localhost/download/abc/0");
   });
 
   it("renders matching live seeding statistics", () => {
