@@ -17,3 +17,52 @@ export async function post(path: string, body?: unknown): Promise<ActionResponse
     return { ok: false, error: "torlink server unreachable" };
   }
 }
+
+export type TorrentUploadResponse =
+  | { ok: true; kind: "parsed"; id: string; name: string; magnet: string; sizeBytes?: number }
+  | { ok: true; kind: "duplicate"; where: "queue" | "seeding" | "history"; name: string }
+  | { ok: false; error: string };
+
+interface TorrentUploadBody {
+  ok?: boolean;
+  error?: string;
+  duplicate?: "queue" | "seeding" | "history";
+  id?: string;
+  name?: string;
+  magnet?: string;
+  sizeBytes?: number;
+}
+
+const UPLOAD_FAILED = "Couldn't read that .torrent file.";
+
+export async function uploadTorrent(file: File): Promise<TorrentUploadResponse> {
+  try {
+    const res = await fetch("/api/torrents", {
+      method: "POST",
+      headers: { "content-type": "application/x-bittorrent" },
+      body: file,
+    });
+    const data = (await res.json().catch(() => ({}))) as TorrentUploadBody;
+
+    if (!res.ok) {
+      const knownError = res.status === 400 || res.status === 413;
+      return { ok: false, error: knownError && data.error ? data.error : UPLOAD_FAILED };
+    }
+    if (data.ok === false) return { ok: false, error: UPLOAD_FAILED };
+    if (data.duplicate) {
+      return { ok: true, kind: "duplicate", where: data.duplicate, name: data.name ?? "" };
+    }
+    if (!data.id || !data.magnet) return { ok: false, error: UPLOAD_FAILED };
+
+    return {
+      ok: true,
+      kind: "parsed",
+      id: data.id,
+      name: data.name ?? data.id,
+      magnet: data.magnet,
+      sizeBytes: data.sizeBytes,
+    };
+  } catch {
+    return { ok: false, error: UPLOAD_FAILED };
+  }
+}
