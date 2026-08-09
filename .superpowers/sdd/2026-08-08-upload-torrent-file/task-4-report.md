@@ -20,3 +20,13 @@
 ## Concerns
 
 None. No unrelated files were modified.
+
+## Round 1 fix
+
+- `src/web/api.ts` now preserves only the exact known pairs `400 + "Not a valid .torrent file"` and `413 + "payload too large"`; all other non-OK responses use `Couldn't read that .torrent file.`.
+- `src/web/api.test.ts` adds coverage for a 400 response carrying `"internal error"`, asserting the generic copy.
+- `npx vitest run src/web/api.test.ts` — 1 test file, 9 tests passed.
+- `npm run typecheck` — `tsc --noEmit` exited 0.
+- `git diff --check` — no whitespace errors.
+
+Fix concerns: None.

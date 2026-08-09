@@ -45,8 +45,12 @@ export async function uploadTorrent(file: File): Promise<TorrentUploadResponse> 
     const data = (await res.json().catch(() => ({}))) as TorrentUploadBody;
 
     if (!res.ok) {
-      const knownError = res.status === 400 || res.status === 413;
-      return { ok: false, error: knownError && data.error ? data.error : UPLOAD_FAILED };
+      const error = res.status === 400 && data.error === "Not a valid .torrent file"
+        ? data.error
+        : res.status === 413 && data.error === "payload too large"
+          ? data.error
+          : UPLOAD_FAILED;
+      return { ok: false, error };
     }
     if (data.ok === false) return { ok: false, error: UPLOAD_FAILED };
     if (data.duplicate) {

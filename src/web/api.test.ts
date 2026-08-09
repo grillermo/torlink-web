@@ -91,6 +91,18 @@ describe("uploadTorrent", () => {
     await expect(uploadTorrent(torrentFile())).resolves.toEqual({ ok: false, error });
   });
 
+  it("normalizes an unknown error on a known status", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: "internal error" }),
+      { status: 400, headers: { "content-type": "application/json" } },
+    )));
+
+    await expect(uploadTorrent(torrentFile())).resolves.toEqual({
+      ok: false,
+      error: "Couldn't read that .torrent file.",
+    });
+  });
+
   it("normalizes an unexpected server failure", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ error: "internal error" }),
