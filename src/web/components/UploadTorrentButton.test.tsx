@@ -88,4 +88,11 @@ describe("UploadTorrentButton", () => {
 
     expect(click).toHaveBeenCalledOnce();
   });
+
+  it("does not filter files in the native picker", () => {
+    const view = renderButton();
+    const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
+
+    expect(input.getAttribute("accept")).toBeNull();
+  });
 });
