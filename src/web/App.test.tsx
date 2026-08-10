@@ -190,7 +190,6 @@ describe("App state shell", () => {
     const view = hydrate();
     openBrowser();
 
-    expect(view.getByLabelText("torlink")).toBeTruthy();
     expect(view.getByRole("button", { name: "? Keys" })).toBeTruthy();
     expect(document.title).toBe("torlink");
     expect(consoleError).not.toHaveBeenCalled();

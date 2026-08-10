@@ -13,7 +13,6 @@ import { Seeding } from "./components/Seeding";
 import { ErrorDetail } from "./components/ErrorDetail";
 import { FolderPrompt } from "./components/FolderPrompt";
 import { HelpOverlay } from "./components/HelpOverlay";
-import { Logo } from "./components/Logo";
 import { Rule } from "./components/Rule";
 import { Results } from "./components/Results";
 import { SettingsSheet, type SettingsTarget } from "./components/SettingsSheet";
@@ -404,7 +403,6 @@ export function App({ children }: { children?: ReactNode } = {}) {
       <main className="app-shell" data-view="browser">
         <TabTitle />
         <header className="logo-row">
-          <Logo />
           {noticeState.text ? <span className="notice" role="status">{noticeState.text}</span> : null}
         </header>
         <Rule width={80} />

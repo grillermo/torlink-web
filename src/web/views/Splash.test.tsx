@@ -24,9 +24,8 @@ function renderSplash() {
 afterEach(cleanup);
 
 describe("Splash", () => {
-  it("renders its logo, copy, source categories, search, and footer hints", () => {
+  it("renders copy, source categories, search, and footer hints", () => {
     const view = renderSplash();
-    expect(view.getByLabelText("torlink")).toBeTruthy();
     expect(view.getByText("A curated, local web app for torrent downloads.")).toBeTruthy();
     expect(view.getByText(/games.*·.*movies.*·.*tv.*·.*anime/i)).toBeTruthy();
     expect(view.getByPlaceholderText("Search or paste a magnet link…")).toBeTruthy();

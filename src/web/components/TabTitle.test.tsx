@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppState } from "../../server/state";
-import { LOGO_LINES } from "../logo";
-import { SHEEN_TICK_MS } from "../sheen";
-import { Logo } from "./Logo";
 import { TabTitle } from "./TabTitle";
 import { StoreContext, type Store } from "../store";
 
@@ -31,36 +27,9 @@ const store: Store = {
   showError: () => {}, notice: null, setNotice: () => {},
 };
 
-function WithStore({ children }: { children: ReactNode }) {
-  return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
-}
-
-describe("Logo", () => {
-  it("renders the shared wordmark one character span at a time", () => {
-    const view = render(<Logo />);
-    expect(view.container.textContent).toBe(LOGO_LINES.join(""));
-    expect(view.container.querySelectorAll(".logo-line span")).toHaveLength(
-      LOGO_LINES.reduce((total, line) => total + [...line].length, 0),
-    );
-  });
-
-  it("advances the per-character sheen on its shared timer", () => {
-    vi.useFakeTimers();
-    const view = render(<Logo />);
-    const classesBefore = [...view.container.querySelectorAll(".logo-line span.b:not(.good)")]
-      .map((span) => span.className);
-
-    act(() => vi.advanceTimersByTime(SHEEN_TICK_MS * 10));
-
-    const classesAfter = [...view.container.querySelectorAll(".logo-line span.b:not(.good)")]
-      .map((span) => span.className);
-    expect(classesAfter).not.toEqual(classesBefore);
-  });
-});
-
 describe("TabTitle", () => {
   it("sets the active download title suffix", () => {
-    render(<WithStore><TabTitle /></WithStore>);
+    render(<StoreContext.Provider value={store}><TabTitle /></StoreContext.Provider>);
     expect(document.title).toBe("↓1 · torlink");
   });
 });

@@ -1,6 +1,5 @@
 import { sourcesByGroup } from "../../sources/registry";
 import { ICON } from "../theme";
-import { Logo } from "../components/Logo";
 import { SearchBar } from "../components/SearchBar";
 import { useStore } from "../store";
 
@@ -11,7 +10,6 @@ export function Splash() {
 
   return (
     <section className="col splash-content">
-      <Logo />
       <p className="splash-description">A curated, local web app for torrent downloads.</p>
       <p className="dim splash-categories">{CATEGORIES}</p>
       <div className="splash-search">
