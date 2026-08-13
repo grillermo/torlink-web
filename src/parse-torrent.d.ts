@@ -4,6 +4,7 @@ declare module "parse-torrent" {
     info?: unknown;
     length?: number;
     name?: string;
+    announce?: string[];
   }
   export default function parseTorrent(
     torrentId: Uint8Array | string,
