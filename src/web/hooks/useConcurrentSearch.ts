@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { SOURCES } from "../../sources/registry";
+import { dedupeResults } from "../dedupe";
 import type { SourceId, TorrentResult } from "../../sources/types";
 
 export interface SourceState {
@@ -21,15 +22,6 @@ function blankPerSource(loading: boolean): Record<SourceId, SourceState> {
   const out = {} as Record<SourceId, SourceState>;
   for (const s of SOURCES) out[s.id] = { loading, error: null, code: null, count: 0 };
   return out;
-}
-
-function dedupe(list: TorrentResult[]): TorrentResult[] {
-  const byHash = new Map<string, TorrentResult>();
-  for (const r of list) {
-    const existing = byHash.get(r.infoHash);
-    if (!existing || r.seeders > existing.seeders) byHash.set(r.infoHash, r);
-  }
-  return [...byHash.values()];
 }
 
 // torlink's default ordering: healthiest first. The results view can re-sort
@@ -90,7 +82,7 @@ export function useConcurrentSearch(query: string): ConcurrentSearchState {
 
     const publish = (loading: boolean): void => {
       setState({
-        results: defaultOrder(dedupe(collected.slice())),
+        results: defaultOrder(dedupeResults(collected.slice())),
         perSource: { ...per },
         loading,
         done: settled.size,
