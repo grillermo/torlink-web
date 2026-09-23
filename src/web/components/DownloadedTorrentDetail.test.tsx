@@ -77,12 +77,11 @@ describe("DownloadedTorrentDetail", () => {
     expect(view.getByText("A full source description.")).toBeTruthy();
     expect(view.getByText("/downloads")).toBeTruthy();
     expect(view.getByText("/downloads/Movie")).toBeTruthy();
-    expect(view.getByText("/downloads/Movie/Movie.mkv")).toBeTruthy();
+    expect(view.getByRole("link", { name: "/downloads/Movie/Movie.mkv" }).getAttribute("href"))
+      .toBe("https://localhost/download/abc/0");
     expect(view.getByText("/downloads/Movie/Subtitles/en.srt")).toBeTruthy();
     expect(view.getByText("magnet:?xt=urn:btih:abc")).toBeTruthy();
     expect(view.getByText("2")).toBeTruthy();
-    expect(view.getAllByRole("link", { name: "download to this device" })[0]!.getAttribute("href"))
-      .toBe("https://localhost/download/abc/0");
   });
 
   it("renders matching live seeding statistics", () => {
@@ -131,7 +130,7 @@ describe("DownloadedTorrentDetail", () => {
       publicBaseUrl: "https://torlink.chiq.me",
     });
 
-    const links = view.getAllByRole("link", { name: "download to this device" });
+    const links = view.getAllByRole("link", { name: "/downloads/Movie.mkv" });
     expect(links).toHaveLength(1);
     expect(links[0]!.getAttribute("href"))
       .toBe("https://torlink.chiq.me/download/abc/0");
@@ -140,8 +139,12 @@ describe("DownloadedTorrentDetail", () => {
   it("renders one public link beside every multi-file path", () => {
     const view = renderDetail({ publicBaseUrl: "https://torlink.chiq.me" });
 
-    const links = view.getAllByRole("link", { name: "download to this device" });
+    const links = view.getAllByRole("link");
     expect(links).toHaveLength(2);
+    expect(links.map((link) => link.textContent)).toEqual([
+      "/downloads/Movie/Movie.mkv",
+      "/downloads/Movie/Subtitles/en.srt",
+    ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "https://torlink.chiq.me/download/abc/0",
       "https://torlink.chiq.me/download/abc/1",
@@ -157,7 +160,7 @@ describe("DownloadedTorrentDetail", () => {
       publicBaseUrl: "https://torlink.chiq.me",
     });
 
-    expect(view.queryByRole("link", { name: "download to this device" })).toBeNull();
+    expect(view.queryByRole("link")).toBeNull();
   });
 
   it("passes the exact history item to Download again", () => {

@@ -94,9 +94,8 @@ export function DownloadedTorrentDetail({
         <DetailRow label="Files">
           {item.filePaths ? <ol className="download-detail-files">
             {item.filePaths.map((filePath, index) => <li className="download-detail-path" key={`${index}:${filePath}`}>
-              <span>{filePath}</span>{" "}
               <a href={downloadFileUrl(publicBaseUrl ?? "https://localhost", item.id, index)}>
-                download to this device
+                {filePath}
               </a>
             </li>)}
           </ol> : LEGACY_PATH_COPY}
