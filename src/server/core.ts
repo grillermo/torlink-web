@@ -31,6 +31,7 @@ export class Core extends EventEmitter {
     super();
     queue.on("update", () => this.emit("update"));
     queue.on("completed", (name: string) => this.emit("completed", name));
+    queue.on("shutdown", () => this.emit("shutdown"));
   }
 
   static async boot(): Promise<Core> {

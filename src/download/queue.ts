@@ -204,6 +204,7 @@ export class DownloadQueue extends EventEmitter {
     this.changed();
     void this.persist();
     this.maybeStopPoll();
+    if (it.shutdownWhenDone) this.emit("shutdown");
   }
 
   // Adopt the just-finished download's live torrent as a seed in place: no
@@ -325,6 +326,15 @@ export class DownloadQueue extends EventEmitter {
     if (!it) return;
     if (it.status === "downloading") this.pause(id);
     else if (it.status === "paused") this.resume(id);
+  }
+
+  setShutdownWhenDone(id: string, enabled: boolean): void {
+    const it = this.items.get(id);
+    if (!it || it.status === "failed" || Boolean(it.shutdownWhenDone) === enabled) return;
+    if (enabled) it.shutdownWhenDone = true;
+    else delete it.shutdownWhenDone;
+    this.changed();
+    void this.persist();
   }
 
   cancel(id: string): void {

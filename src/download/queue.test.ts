@@ -116,6 +116,36 @@ describe("DownloadQueue history", () => {
   });
 });
 
+describe("DownloadQueue shutdown when done", () => {
+  it("emits shutdown when a flagged download completes", () => {
+    const q = new DownloadQueue();
+    const shutdown = vi.fn();
+    q.on("shutdown", shutdown);
+    q.add({ id: "flagged", name: "Flagged", magnet: "magnet:?xt=urn:btih:flagged" }, "/downloads");
+
+    q.setShutdownWhenDone("flagged", true);
+    expect(q.getItems()[0]?.shutdownWhenDone).toBe(true);
+    engine.handlers?.onDone?.();
+
+    expect(shutdown).toHaveBeenCalledTimes(1);
+    q.suspend();
+  });
+
+  it("does not emit shutdown when the flag was cleared", () => {
+    const q = new DownloadQueue();
+    const shutdown = vi.fn();
+    q.on("shutdown", shutdown);
+    q.add({ id: "cleared", name: "Cleared", magnet: "magnet:?xt=urn:btih:cleared" }, "/downloads");
+
+    q.setShutdownWhenDone("cleared", true);
+    q.setShutdownWhenDone("cleared", false);
+    engine.handlers?.onDone?.();
+
+    expect(shutdown).not.toHaveBeenCalled();
+    q.suspend();
+  });
+});
+
 describe("kbpsToBytes", () => {
   it("maps 0 (unlimited) to -1", () => {
     expect(kbpsToBytes(0)).toBe(-1);

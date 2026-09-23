@@ -19,7 +19,7 @@ function renderButton() {
     section: "downloads", setSection: vi.fn(), region: "content", setRegion: vi.fn(),
     captureMode: "none", setCaptureMode: vi.fn(), downloadFocus: null, setDownloadFocus: vi.fn(),
     seedFocus: null, setSeedFocus: vi.fn(), startDownload: vi.fn(), cancelDownload: vi.fn(),
-    toggleDownload: vi.fn(), retryFailed: vi.fn(), removeHistory: vi.fn(), clearHistory: vi.fn(),
+    toggleDownload: vi.fn(), setShutdownWhenDone: vi.fn(), retryFailed: vi.fn(), removeHistory: vi.fn(), clearHistory: vi.fn(),
     copyMagnet: vi.fn(), showError: vi.fn(), notice: null, setNotice: vi.fn(),
   } as unknown as Store;
   const rendered = render(

@@ -53,6 +53,7 @@ export interface Store {
   startDownload(input: StartDownloadInput): void;
   cancelDownload(id: string): void;
   toggleDownload(id: string, action: "pause" | "resume"): void;
+  setShutdownWhenDone(id: string, enabled: boolean): void;
   retryFailed(): void;
   removeHistory(id: string): Promise<ActionResponse>;
   clearHistory(): void;

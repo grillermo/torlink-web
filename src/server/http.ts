@@ -370,6 +370,28 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
       return;
     }
 
+    const shutdown = /^\/api\/downloads\/([^/]+)\/shutdown-when-done$/.exec(pathname);
+    if (req.method === "POST" && shutdown) {
+      const id = decodeActionId(shutdown[1]!);
+      let body: unknown;
+      try {
+        body = await readJson(req);
+      } catch (error) {
+        if (error instanceof PayloadTooLargeError) {
+          sendJson(res, 413, { error: "payload too large" });
+          return;
+        }
+        throw error;
+      }
+      if (id === undefined || !isRecord(body) || typeof body.enabled !== "boolean") {
+        sendJson(res, 400, { error: "invalid input" });
+        return;
+      }
+      opts.core.queue.setShutdownWhenDone(id, body.enabled);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
     const history = /^\/api\/history\/([^/]+)\/delete$/.exec(pathname);
     if (req.method === "POST" && history) {
       const id = decodeActionId(history[1]!);

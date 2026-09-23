@@ -736,6 +736,30 @@ body {
   margin-block: var(--space-3xs) var(--space-2xs);
 }
 
+/* Per-download options opened by clicking an in-progress row. */
+.download-menu {
+  align-self: flex-start;
+  margin-block: var(--space-3xs) var(--space-2xs);
+  border: var(--rule-thin) solid var(--color-rule);
+  padding-inline: var(--space-xs);
+  background: var(--color-bg);
+}
+
+.download-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 1ch;
+  min-height: var(--tap-target);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.download-menu-item input {
+  margin: var(--space-0);
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
 /* Sort headers are buttons dressed as the header text they replace. */
 .sort-button {
   border: 0;

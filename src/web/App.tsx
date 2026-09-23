@@ -219,6 +219,10 @@ export function App({ children }: { children?: ReactNode } = {}) {
     void runAction(`/api/downloads/${encodeURIComponent(id)}/${action}`);
   }, [runAction]);
 
+  const setShutdownWhenDone = useCallback((id: string, enabled: boolean) => {
+    void runAction(`/api/downloads/${encodeURIComponent(id)}/shutdown-when-done`, { enabled });
+  }, [runAction]);
+
   const retryFailed = useCallback(() => {
     for (const item of state?.queue ?? []) {
       if (item.status === "failed") void runAction(`/api/downloads/${encodeURIComponent(item.id)}/retry`);
@@ -360,6 +364,7 @@ export function App({ children }: { children?: ReactNode } = {}) {
     startDownload,
     cancelDownload,
     toggleDownload,
+    setShutdownWhenDone,
     retryFailed,
     removeHistory,
     clearHistory,
@@ -370,7 +375,7 @@ export function App({ children }: { children?: ReactNode } = {}) {
     setNotice,
   } : null, [
     cancelDownload, captureMode, clearHistory, copyMagnet, downloadFocus, errorItem, noticeState.text,
-    prompt, query, region, removeHistory, retryFailed, section, seedFocus, setNotice, setSection,
+    prompt, query, region, removeHistory, retryFailed, section, seedFocus, setNotice, setSection, setShutdownWhenDone,
     setView, settingsOpen, showHelp, startDownload, state, submitQuery, toggleDownload, toggleSeed, view,
   ]);
 

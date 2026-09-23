@@ -39,6 +39,10 @@ process.on("uncaughtException", (error) => {
 async function start(command: Extract<CliCommand, { kind: "run" }>): Promise<void> {
   const core = await Core.boot();
   lifecycle.setCore(core);
+  core.on("shutdown", () => {
+    console.log("Download finished. Shutting down torlink.");
+    lifecycle.terminate(0);
+  });
   if (lifecycle.stopping) return;
 
   const launch = command.initialMagnet
