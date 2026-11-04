@@ -29,8 +29,6 @@ function sourceStyle(source: TorrentResult["source"]): { tag: string; tone: stri
     
     case "tpb-movies":
     case "tpb-tv": return { tag: "TPB", tone: "source-tpb" };
-    case "x1337-movies":
-    case "x1337-tv": return { tag: "1337", tone: "source-1337x" };
     case "bittorrented": return { tag: "BT", tone: "source-bittorrented" };
   }
 }
