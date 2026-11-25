@@ -645,6 +645,17 @@ describe("GET /api/search", () => {
   });
 });
 
+describe("GET /api/busy", () => {
+  it("reports whether a download is running", async () => {
+    const { base, core } = await start();
+    const active = vi.spyOn(core.queue, "activeCount", "get").mockReturnValue(0);
+    await expect((await fetch(`${base}/api/busy`)).json()).resolves.toEqual({ busy: false });
+
+    active.mockReturnValue(1);
+    await expect((await fetch(`${base}/api/busy`)).json()).resolves.toEqual({ busy: true });
+  });
+});
+
 describe("GET /api/events", () => {
   it("sends an initial state snapshot and pushes on updates", async () => {
     const { base, core } = await start();

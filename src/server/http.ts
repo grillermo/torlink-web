@@ -496,6 +496,13 @@ export function createTorlinkServer(opts: TorlinkServerOptions): Server {
       return;
     }
 
+    // torlink-wake (wake/) asks this before putting the server to sleep, and uses it as the
+    // health check while it starts the server.
+    if (req.method === "GET" && pathname === "/api/busy") {
+      sendJson(res, 200, { busy: opts.core.queue.activeCount > 0 });
+      return;
+    }
+
     if (req.method === "GET" && pathname === "/api/events") {
       let timer: ReturnType<typeof setTimeout> | null = null;
       let closed = false;

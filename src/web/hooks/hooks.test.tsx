@@ -9,9 +9,11 @@ import { useServerState } from "./useServerState";
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
+  static readonly CLOSED = 2;
 
   readonly url: string;
   closed = false;
+  readyState = 1;
   onerror: ((event: Event) => void) | null = null;
   private readonly listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
 
@@ -29,6 +31,13 @@ class FakeEventSource {
 
   close(): void {
     this.closed = true;
+    this.readyState = FakeEventSource.CLOSED;
+  }
+
+  // The browser's reconnect was refused (torlink-wake answers 503 while the server sleeps).
+  refuse(): void {
+    this.readyState = FakeEventSource.CLOSED;
+    this.onerror?.(new Event("error"));
   }
 
   emit(type: string, data: unknown = {}): void {
@@ -108,6 +117,49 @@ describe("useServerState", () => {
 
     unmount();
     expect(stream.closed).toBe(true);
+  });
+});
+
+describe("useServerState after the server slept", () => {
+  it("wakes the server and reopens a refused stream once the tab is used again", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('{"busy":false}')));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result, unmount } = renderHook(() => useServerState());
+    const first = FakeEventSource.instances[0]!;
+
+    window.dispatchEvent(new Event("focus"));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    first.refuse();
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("pointerdown"));
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/busy", { cache: "no-store" });
+
+    const second = FakeEventSource.instances[1]!;
+    act(() => second.emit("state", appState));
+    expect(result.current.state).toEqual(appState);
+
+    unmount();
+    expect(second.closed).toBe(true);
+    window.dispatchEvent(new Event("focus"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not wake the server from a hidden tab", () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("{}")));
+    vi.stubGlobal("fetch", fetchMock);
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    renderHook(() => useServerState());
+
+    FakeEventSource.instances[0]!.refuse();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(fetchMock).not.toHaveBeenCalled();
+    hidden.mockRestore();
   });
 });
 
