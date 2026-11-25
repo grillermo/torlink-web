@@ -23,7 +23,7 @@ function renderDownloads(overrides: Partial<Store> = {}) {
     config: state.config, state, view: "browser", setView: vi.fn(), query: "", submitQuery: vi.fn(),
     section: "downloads", setSection: vi.fn(), region: "content", setRegion: vi.fn(),
     captureMode: "none", setCaptureMode: vi.fn(), downloadFocus: null, setDownloadFocus: vi.fn(),
-    seedFocus: null, setSeedFocus: vi.fn(), startDownload: vi.fn(), cancelDownload: vi.fn(), toggleDownload: vi.fn(), setShutdownWhenDone: vi.fn(), retryFailed: vi.fn(), removeHistory: vi.fn(), clearHistory: vi.fn(), copyMagnet: vi.fn(),
+    seedFocus: null, setSeedFocus: vi.fn(), startDownload: vi.fn(), cancelDownload: vi.fn(), toggleDownload: vi.fn(), retryFailed: vi.fn(), removeHistory: vi.fn(), clearHistory: vi.fn(), copyMagnet: vi.fn(),
     showError: vi.fn(), notice: null, setNotice: vi.fn(), ...overrides,
   };
   const onOpenHistory = vi.fn();
@@ -79,55 +79,6 @@ describe("Downloads", () => {
     expect(view.store.removeHistory).toHaveBeenCalledWith("recent");
     fireEvent.keyDown(window, { key: "x" });
     expect(view.store.clearHistory).toHaveBeenCalledOnce();
-  });
-
-  it("opens a context menu on an in-progress download to shut the server down when done", () => {
-    const view = renderDownloads();
-
-    fireEvent.click(view.getByRole("button", { name: /Downloading/ }));
-    const menu = view.getByRole("menu", { name: "Download options" });
-    const checkbox = view.getByRole("menuitemcheckbox", { name: "shutdown server when done" }) as HTMLInputElement;
-    expect(menu.contains(checkbox)).toBe(true);
-    expect(checkbox.checked).toBe(false);
-
-    fireEvent.click(checkbox);
-    expect(view.store.setShutdownWhenDone).toHaveBeenCalledWith("down", true);
-  });
-
-  it("shows the flag as checked and lets it be cleared", () => {
-    const flagged: AppState = { ...state, queue: state.queue.map((item) => item.id === "down" ? { ...item, shutdownWhenDone: true } : item) };
-    const view = renderDownloads({ state: flagged });
-
-    fireEvent.contextMenu(view.getByRole("button", { name: /Downloading/ }));
-    const checkbox = view.getByRole("menuitemcheckbox", { name: "shutdown server when done" }) as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
-
-    fireEvent.click(checkbox);
-    expect(view.store.setShutdownWhenDone).toHaveBeenCalledWith("down", false);
-  });
-
-  it("closes the context menu by Escape, outside click, or clicking the row again", () => {
-    const view = renderDownloads();
-    const row = view.getByRole("button", { name: /Downloading/ });
-
-    fireEvent.click(row);
-    fireEvent.keyDown(view.getByRole("menu"), { key: "Escape" });
-    expect(view.queryByRole("menu")).toBeNull();
-
-    fireEvent.click(row);
-    fireEvent.pointerDown(document.body);
-    expect(view.queryByRole("menu")).toBeNull();
-
-    fireEvent.click(row);
-    fireEvent.click(row);
-    expect(view.queryByRole("menu")).toBeNull();
-  });
-
-  it("offers no context menu on failed downloads", () => {
-    const view = renderDownloads();
-
-    fireEvent.click(view.getByRole("button", { name: /Failed/ }));
-    expect(view.queryByRole("menu")).toBeNull();
   });
 
   it.each([

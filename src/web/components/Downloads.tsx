@@ -25,11 +25,6 @@ function statusIcon(status: QueueItem["status"]): string {
 }
 
 function rightStats(item: QueueItem): string {
-  const stats = statsText(item);
-  return item.shutdownWhenDone ? `${ICON.power} ${stats}` : stats;
-}
-
-function statsText(item: QueueItem): string {
   if (item.status === "downloading") {
     const eta = item.eta ? `  ${formatEtaShort(item.eta)}` : "";
     return `${item.progress}%  ${formatBytesPerSec(item.speed) || "…"}  ${ICON.peer}${item.peers}${eta}`;
@@ -38,24 +33,18 @@ function statsText(item: QueueItem): string {
   return truncate(item.error || "failed", 28);
 }
 
-function hasMenu(item: QueueItem): boolean {
-  return item.status === "downloading" || item.status === "paused";
-}
-
 function focusFor(item: QueueItem | undefined): "downloading" | "paused" | "failed" | null {
   if (item?.status === "downloading" || item?.status === "paused" || item?.status === "failed") return item.status;
   return null;
 }
 
 export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }) {
-  const { state, region, setRegion, setDownloadFocus, startDownload, cancelDownload, toggleDownload, setShutdownWhenDone, retryFailed, removeHistory, clearHistory, showError } = useStore();
+  const { state, region, setRegion, setDownloadFocus, startDownload, cancelDownload, toggleDownload, retryFailed, removeHistory, clearHistory, showError } = useStore();
   const active = state.queue;
   const recent = state.history;
   const total = active.length + recent.length;
   const [cursor, setCursor] = useState(0);
   const selectedRow = useRef<HTMLButtonElement>(null);
-  const [menuId, setMenuId] = useState<string | null>(null);
-  const menuScope = useRef<HTMLDivElement>(null);
   const focused = region === "content";
   const clamped = Math.min(cursor, Math.max(0, total - 1));
   const inActive = clamped < active.length;
@@ -77,23 +66,13 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
   }, [clamped]);
 
   useEffect(() => {
-    if (!menuId) return;
-    const onPointerDown = (event: PointerEvent): void => {
-      if (event.target instanceof Node && menuScope.current?.contains(event.target)) return;
-      setMenuId(null);
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => window.removeEventListener("pointerdown", onPointerDown);
-  }, [menuId]);
-
-  useEffect(() => {
     if (!focused || total === 0) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       const target = event.target;
       const element = target instanceof HTMLElement ? target : null;
       const tag = element?.tagName.toLowerCase();
       if (tag === "input" || tag === "textarea" || event.isComposing) return;
-      if (element?.closest(".row-actions, .download-menu")) return;
+      if (element?.closest(".row-actions")) return;
       if (event.key === "Enter" && element?.closest(".download-recent-row")) return;
       if (!isPlainShortcut(event)) return;
       if (event.key === "ArrowUp" || event.key === "k") { event.preventDefault(); setCursor(wrapStep(clamped, -1, total)); return; }
@@ -115,14 +94,6 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
   }, [activeItem, cancelDownload, clamped, clearHistory, focused, onOpenHistory, recentItem, removeHistory, retryFailed, showError, startDownload, toggleDownload, total]);
 
   const select = (index: number): void => { setCursor(index); setRegion("content"); };
-  const toggleMenu = (item: QueueItem, index: number): void => {
-    select(index);
-    if (hasMenu(item)) setMenuId((current) => current === item.id ? null : item.id);
-  };
-  const openMenu = (item: QueueItem, index: number): void => {
-    select(index);
-    if (hasMenu(item)) setMenuId(item.id);
-  };
   const enterActive = (item: QueueItem): void => {
     if (item.status === "failed") showError(item);
   };
@@ -149,10 +120,8 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
       {total === 0 ? <span className="dim">No downloads yet. Find something and press d to grab it.</span> : <div className="col downloads-list">
         {active.map((item, index) => {
           const selected = index === clamped;
-          const menuOpen = menuId === item.id && hasMenu(item);
-          return <div className="col download-item" key={item.id} ref={menuOpen ? menuScope : undefined}>
-            <ActiveRow item={item} selected={selected} focused={focused} rowRef={selected ? selectedRow : undefined} onSelect={() => toggleMenu(item, index)} onMenu={() => openMenu(item, index)} onEnter={enterActive} />
-            {menuOpen ? <DownloadMenu item={item} onToggle={(enabled) => setShutdownWhenDone(item.id, enabled)} onClose={() => setMenuId(null)} /> : null}
+          return <div className="col" key={item.id}>
+            <ActiveRow item={item} selected={selected} focused={focused} rowRef={selected ? selectedRow : undefined} onSelect={() => select(index)} onEnter={enterActive} />
             {selected && focused ? <RowActions actions={activeActions(item)} label="Download actions" /> : null}
           </div>;
         })}
@@ -172,24 +141,10 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
   </div>;
 }
 
-function DownloadMenu({ item, onToggle, onClose }: { item: QueueItem; onToggle(enabled: boolean): void; onClose(): void }) {
-  return <div aria-label="Download options" className="download-menu" role="menu" onKeyDown={(event) => {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    event.stopPropagation();
-    onClose();
-  }}>
-    <label className="download-menu-item">
-      <input checked={item.shutdownWhenDone === true} onChange={(event) => onToggle(event.currentTarget.checked)} role="menuitemcheckbox" type="checkbox" />
-      <span>shutdown server when done</span>
-    </label>
-  </div>;
-}
-
-function ActiveRow({ item, selected, focused, rowRef, onSelect, onMenu, onEnter }: { item: QueueItem; selected: boolean; focused: boolean; rowRef?: RefObject<HTMLButtonElement | null>; onSelect(): void; onMenu(): void; onEnter(item: QueueItem): void }) {
+function ActiveRow({ item, selected, focused, rowRef, onSelect, onEnter }: { item: QueueItem; selected: boolean; focused: boolean; rowRef?: RefObject<HTMLButtonElement | null>; onSelect(): void; onEnter(item: QueueItem): void }) {
   const seeds = seedCount(item.seeders);
   const tone = item.status === "failed" ? "bad" : item.status === "paused" ? "dim" : "accent";
-  return <button ref={rowRef} className={`download-row ${selected && focused ? "selected" : ""} ${item.status === "paused" ? "download-paused" : ""}`} aria-selected={selected} onClick={onSelect} onContextMenu={(event) => { if (hasMenu(item)) event.preventDefault(); onMenu(); }} onDoubleClick={() => onEnter(item)} type="button">
+  return <button ref={rowRef} className={`download-row ${selected && focused ? "selected" : ""} ${item.status === "paused" ? "download-paused" : ""}`} aria-selected={selected} onClick={onSelect} onDoubleClick={() => onEnter(item)} type="button">
     <span className="accent">{selected && focused ? ICON.pointer : ""}</span><span className={tone}>{statusIcon(item.status)}</span><span className={`trunc ${selected && focused ? "accent b" : "dim"}`}>{cleanText(item.name)}</span><span className="dim">{item.totalBytes > 0 ? formatBytes(item.totalBytes) : "-"}</span><span className={seeds.tone}>{seeds.text}</span>
     <span className="download-progress"><ProgressBar pct={item.progress} width={24} animate={item.status === "downloading"} /></span><span className="dim trunc">{rightStats(item)}</span>
   </button>;

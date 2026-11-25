@@ -22,7 +22,6 @@ export const ICON = {
   up: "↑",
   peer: "•",
   pause: "⏸",
-  power: "⏻",
 } as const;
 
 export const RULE = "#6b6577";

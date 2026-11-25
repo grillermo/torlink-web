@@ -308,30 +308,6 @@ describe("torlink http server", () => {
     expect(res.status).toBe(404);
   });
 
-  it("toggles shutdown when done on an in-progress download", async () => {
-    const { base, core } = await start();
-    const setShutdownWhenDone = vi.spyOn(core.queue, "setShutdownWhenDone");
-    const res = await fetch(`${base}/api/downloads/abc%20def/shutdown-when-done`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: true }),
-    });
-
-    expect(res.status).toBe(200);
-    expect(setShutdownWhenDone).toHaveBeenCalledWith("abc def", true);
-  });
-
-  it("validates the shutdown when done body", async () => {
-    const { base } = await start();
-    const res = await fetch(`${base}/api/downloads/abc/shutdown-when-done`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ enabled: "yes" }),
-    });
-
-    expect(res.status).toBe(400);
-  });
-
   it("validates download input", async () => {
     const { base } = await start();
     const res = await fetch(`${base}/api/downloads`, {

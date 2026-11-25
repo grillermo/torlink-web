@@ -35,6 +35,5 @@ export interface QueueItem {
   files?: number;
   relativeFilePaths?: string[];
   error?: string;
-  shutdownWhenDone?: boolean;
   addedAt: number;
 }

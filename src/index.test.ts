@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const startup = vi.hoisted(() => {
   const state = { hostAtCliParse: undefined as string | undefined };
-  const core = { suspend: vi.fn(), on: vi.fn() };
+  const core = { suspend: vi.fn() };
   const server = {
     once: vi.fn(),
     off: vi.fn(),
@@ -78,17 +78,5 @@ describe("startup public URL", () => {
       publicBaseUrl: "https://files.example.test",
     }));
     expect(processOn).toHaveBeenCalledTimes(3);
-  });
-
-  it("shuts torlink down when the core asks to after a download finishes", async () => {
-    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
-    await import("./index");
-    await vi.waitFor(() => expect(startup.core.on).toHaveBeenCalledWith("shutdown", expect.any(Function)));
-
-    const onShutdown = startup.core.on.mock.calls.find(([event]) => event === "shutdown")![1] as () => void;
-    onShutdown();
-
-    expect(startup.core.suspend).toHaveBeenCalledOnce();
-    expect(exit).toHaveBeenCalledWith(0);
   });
 });

@@ -23,7 +23,7 @@ const store: Store = {
   config: state.config, state, view: "browser", setView: () => {}, query: "", submitQuery: () => {},
   section: "all", setSection: () => {}, region: "content", setRegion: () => {},
   captureMode: "none", setCaptureMode: () => {}, downloadFocus: null, setDownloadFocus: () => {},
-  seedFocus: null, setSeedFocus: () => {}, startDownload: () => {}, cancelDownload: () => {}, toggleDownload: () => {}, setShutdownWhenDone: () => {}, retryFailed: () => {}, removeHistory: () => Promise.resolve({ ok: true }), clearHistory: () => {}, copyMagnet: () => {},
+  seedFocus: null, setSeedFocus: () => {}, startDownload: () => {}, cancelDownload: () => {}, toggleDownload: () => {}, retryFailed: () => {}, removeHistory: () => Promise.resolve({ ok: true }), clearHistory: () => {}, copyMagnet: () => {},
   showError: () => {}, notice: null, setNotice: () => {},
 };
 
