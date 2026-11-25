@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
-# Build the app and run it the way production should: bundled server + prebuilt
-# web assets, no dev server, no browser launch.
+# Build torlink and (re)start it in tmux session "torlink", in place, then return. Run by
+# ~/c/server/after-reboot.sh at boot and by git-sync after new code lands. Public at
+# torlink.chiq.me (tunnel) and http://192.168.1.1:5173 (Caddy), both to 127.0.0.1:5173, where
+# the wake wrapper (wake/, torlink-wake) answers. It starts the Node server on 127.0.0.1:5174
+# when a request comes in, holds requests until it answers, and puts it to sleep again after
+# 15 minutes with no requests and no download running. Bundled server + prebuilt web assets, no
+# dev server, no browser launch.
 set -euo pipefail
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$APP_DIR"
+# shellcheck disable=SC2034 # read by serve-in-place.sh
+SESSION=torlink
+# shellcheck source=/dev/null
+. "$HOME/c/server/serve-in-place.sh"
 
-cd "$(dirname "$0")"
-
-# 5173 is also the Vite dev server port, so `npm run dev` and this cannot both be
-# up at once. In production there is no Vite: this process serves API + web alone.
+# 5173 is also the Vite dev server port, so `npm run dev` and this cannot both be up at once.
 PORT="${TORLINK_PORT:-5173}"
+NODE_PORT="${TORLINK_NODE_PORT:-5174}"
 
 if [ ! -d node_modules ]; then
   echo "==> installing dependencies"
   npm ci
 fi
 
+# Build before touching the running pane, so a broken build leaves the old server up.
 echo "==> building server + web"
 npm run build
+echo "==> building the wake wrapper"
+(cd wake && go build -o torlink-wake .)
 
-echo "==> starting torlink on 127.0.0.1:$PORT"
-export TORLINK_PORT="$PORT"
-export TORLINK_NO_OPEN=1
-exec node dist/index.js
+# Earlier versions ran Node itself on $PORT; free_port in serve_pane stops it. Also stop a Node
+# an earlier run of the wrapper left on $NODE_PORT.
+park_pane server
+free_port "$NODE_PORT"
+serve_pane server "$PORT" "wake/torlink-wake -listen 127.0.0.1:$PORT -backend http://127.0.0.1:$NODE_PORT -idle 15m -- env TORLINK_PORT=$NODE_PORT TORLINK_NO_OPEN=1 node dist/index.js" /__wake/status
+serve_attach
