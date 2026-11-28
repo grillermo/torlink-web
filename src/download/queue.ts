@@ -13,6 +13,8 @@ import {
 } from "./persist";
 import { saveHistory, saveHistorySync, type HistoryItem } from "./history";
 import { resolveDownloadPaths } from "./paths";
+import { convertToMp4, findTools, isConvertibleVideo, killConversions, mp4PathFor, serially } from "./convert";
+import path from "node:path";
 import type { QueueItem, SeedItem } from "./types";
 import type { SourceId } from "../sources/types";
 
@@ -77,7 +79,10 @@ export class DownloadQueue extends EventEmitter {
 
   get activeCount(): number {
     let n = 0;
-    for (const it of this.items.values()) if (it.status === "downloading") n++;
+    // A conversion counts: it keeps the server awake (/api/busy) like a download does.
+    for (const it of this.items.values()) {
+      if (it.status === "downloading" || it.status === "converting") n++;
+    }
     return n;
   }
 
@@ -158,7 +163,7 @@ export class DownloadQueue extends EventEmitter {
         if (it) {
           // Download finished: record it and keep the torrent seeding.
           if (it.totalBytes) it.downloadedBytes = it.totalBytes;
-          this.complete(it);
+          if (it.status !== "converting") void this.finish(it);
           return;
         }
         // A re-seed (restart / manual resume) passed verification: the file is
@@ -194,12 +199,74 @@ export class DownloadQueue extends EventEmitter {
     };
   }
 
-  private complete(it: QueueItem): void {
+  // A finished download holding videos that aren't .mp4 gets them converted first (and
+  // the originals deleted); anything else, or no ffmpeg on this machine, completes now.
+  private async finish(it: QueueItem): Promise<void> {
+    const hasVideo = (it.relativeFilePaths ?? []).some(isConvertibleVideo);
+    const tools = hasVideo ? await findTools() : null;
+    if (!tools) {
+      if (hasVideo) console.error(`torlink: ffmpeg not found, leaving ${it.name} unconverted`);
+      this.complete(it);
+      return;
+    }
+    await this.convert(it);
+  }
+
+  // Convert every non-.mp4 video in the download to .mp4, replacing the original. The
+  // torrent stops first: once its files are rewritten it can no longer seed them.
+  private async convert(it: QueueItem): Promise<void> {
+    const tools = await findTools();
+    if (!tools) {
+      this.complete(it);
+      return;
+    }
+    it.status = "converting";
+    it.progress = 0;
+    it.speed = 0;
+    it.peers = 0;
+    it.eta = undefined;
+    this.engine.remove(it.id);
+    this.changed();
+    void this.persist();
+
+    const rel = [...(it.relativeFilePaths ?? [])];
+    const videos = rel.flatMap((file, i) => (isConvertibleVideo(file) ? [i] : []));
+    let converted = 0;
+    for (const [n, i] of videos.entries()) {
+      const file = rel[i] ?? "";
+      const input = path.resolve(it.dir, file);
+      try {
+        await serially(() =>
+          convertToMp4(tools, input, (f) => {
+            it.progress = Math.round(((n + f) / videos.length) * 100);
+            this.changed();
+          }),
+        );
+        rel[i] = mp4PathFor(file);
+        converted++;
+      } catch (e) {
+        console.error(`torlink: converting ${input} to mp4 failed: ${e instanceof Error ? e.message : e}`);
+      }
+      it.relativeFilePaths = [...rel];
+      void this.persist();
+    }
+    if (this.items.get(it.id) !== it) return; // cancelled meanwhile
+    it.progress = 100;
+    // Nothing changed on disk (every conversion failed): the torrent's files are intact,
+    // so it can still seed them.
+    this.complete(it, converted === 0 ? "restart" : "none");
+  }
+
+  // `seed`: "live" adopts the running torrent as a seed, "restart" re-adds it to seed
+  // (it was stopped), "none" doesn't seed (its files were converted away).
+  private complete(it: QueueItem, seed: "live" | "restart" | "none" = "live"): void {
     this.recordHistory(it);
     this.items.delete(it.id);
     // Opt-out seeding: a finished download is already a complete, verified
     // torrent, so keep it alive and seeding instead of tearing it down.
-    this.beginSeed(it);
+    if (seed === "live") this.beginSeed(it);
+    else if (seed === "restart" && this.history[0]?.id === it.id) this.startSeeding(this.history[0]);
+    else deleteTorrentMeta(it.id);
     this.emit("completed", it.name);
     this.changed();
     void this.persist();
@@ -328,7 +395,9 @@ export class DownloadQueue extends EventEmitter {
   }
 
   cancel(id: string): void {
-    if (!this.items.has(id)) return;
+    const it = this.items.get(id);
+    // A conversion is rewriting files on disk; let it finish instead of orphaning it.
+    if (!it || it.status === "converting") return;
     this.engine.remove(id);
     this.items.delete(id);
     deleteTorrentMeta(id);
@@ -477,6 +546,8 @@ export class DownloadQueue extends EventEmitter {
     for (const raw of items) {
       this.items.set(raw.id, raw);
       if (raw.status === "downloading") this.startEngine(raw);
+      // A conversion cut short by a quit starts over (finished files are skipped).
+      else if (raw.status === "converting") void this.convert(raw);
     }
     if (this.activeCount > 0) this.ensurePoll();
     this.changed();
@@ -569,6 +640,7 @@ export class DownloadQueue extends EventEmitter {
         it.eta = undefined;
       }
     }
+    killConversions();
     this.persistSync();
     if (this.poll) {
       clearInterval(this.poll);

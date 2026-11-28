@@ -31,6 +31,8 @@ Active downloads sit up top with their progress, speed, and time left; when one 
 
 Downloads run in the background while you keep searching, so you can queue up as many as you want. They save to your downloads folder, and the Downloads pane keeps tabs on each one. When something finishes it keeps seeding automatically so the next person can find it too, and the Seeding tab lets you pause or stop that anytime.
 
+Videos that finish as anything other than `.mp4` (`.mkv`, `.avi`, …) are converted to `.mp4` with ffmpeg, if it's installed, and the original is deleted. Streams an `.mp4` can hold are copied as is, so most conversions take seconds; text subtitles are kept. A converted download no longer seeds, since its original files are gone.
+
 ## What it searches
 
 A short, hand-picked list of trusted sources:

@@ -30,6 +30,7 @@ function rightStats(item: QueueItem): string {
     return `${item.progress}%  ${formatBytesPerSec(item.speed) || "…"}  ${ICON.peer}${item.peers}${eta}`;
   }
   if (item.status === "paused") return `paused  ${item.progress}%`;
+  if (item.status === "converting") return `converting to mp4  ${item.progress}%`;
   return truncate(item.error || "failed", 28);
 }
 
@@ -100,7 +101,7 @@ export function Downloads({ onOpenHistory }: { onOpenHistory(id: string): void }
   const downloadAgain = (item: HistoryItem): void => {
     startDownload({ id: item.id, name: item.name, magnet: item.magnet, source: item.source, description: item.description, sizeBytes: item.sizeBytes, seeders: item.seeders, dir: item.dir, makeDefault: false });
   };
-  const activeActions = (item: QueueItem): RowAction[] => item.status === "failed"
+  const activeActions = (item: QueueItem): RowAction[] => item.status === "converting" ? [] : item.status === "failed"
     ? [
         { label: "error", onPress: () => showError(item) },
         { label: "retry", onPress: retryFailed },
@@ -146,7 +147,7 @@ function ActiveRow({ item, selected, focused, rowRef, onSelect, onEnter }: { ite
   const tone = item.status === "failed" ? "bad" : item.status === "paused" ? "dim" : "accent";
   return <button ref={rowRef} className={`download-row ${selected && focused ? "selected" : ""} ${item.status === "paused" ? "download-paused" : ""}`} aria-selected={selected} onClick={onSelect} onDoubleClick={() => onEnter(item)} type="button">
     <span className="accent">{selected && focused ? ICON.pointer : ""}</span><span className={tone}>{statusIcon(item.status)}</span><span className={`trunc ${selected && focused ? "accent b" : "dim"}`}>{cleanText(item.name)}</span><span className="dim">{item.totalBytes > 0 ? formatBytes(item.totalBytes) : "-"}</span><span className={seeds.tone}>{seeds.text}</span>
-    <span className="download-progress"><ProgressBar pct={item.progress} width={24} animate={item.status === "downloading"} /></span><span className="dim trunc">{rightStats(item)}</span>
+    <span className="download-progress"><ProgressBar pct={item.progress} width={24} animate={item.status === "downloading" || item.status === "converting"} /></span><span className="dim trunc">{rightStats(item)}</span>
   </button>;
 }
 

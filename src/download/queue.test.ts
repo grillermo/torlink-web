@@ -42,6 +42,34 @@ vi.mock("./engine", () => ({
   },
 }));
 
+const convert = vi.hoisted(() => {
+  const state = {
+    fail: false,
+    calls: [] as string[],
+    gate: Promise.resolve(),
+    release: () => {},
+  };
+  return state;
+});
+
+vi.mock("./convert", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./convert")>();
+  return {
+    ...real,
+    findTools: async () => ({ ffmpeg: "ffmpeg", ffprobe: "ffprobe", videoEncoder: "libx264" }),
+    killConversions: () => {},
+    convertToMp4: async (_tools: unknown, input: string) => {
+      convert.calls.push(input);
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      convert.release = open;
+      await gate;
+      if (convert.fail) throw new Error("boom");
+      return real.mp4PathFor(input);
+    },
+  };
+});
+
 function h(over: Partial<HistoryItem> = {}): HistoryItem {
   return {
     id: "h1",
@@ -100,7 +128,7 @@ describe("DownloadQueue history", () => {
       name: "Movie",
       total: 123,
       files: 2,
-      filePaths: ["Movie/Movie.mkv", "Movie/Subtitles/en.srt"],
+      filePaths: ["Movie/Movie.mp4", "Movie/Subtitles/en.srt"],
     });
     engine.handlers?.onDone?.();
 
@@ -108,10 +136,56 @@ describe("DownloadQueue history", () => {
       description: "Source description",
       rootPath: "/downloads/Movie",
       filePaths: [
-        "/downloads/Movie/Movie.mkv",
+        "/downloads/Movie/Movie.mp4",
         "/downloads/Movie/Subtitles/en.srt",
       ],
     });
+    q.suspend();
+  });
+});
+
+describe("DownloadQueue mp4 conversion", () => {
+  function finishDownload(q: InstanceType<typeof DownloadQueue>, id: string): void {
+    q.add({ id, name: id, magnet: `magnet:?xt=urn:btih:${id}` }, "/downloads");
+    engine.handlers?.onMetadata?.({
+      name: "Show",
+      total: 10,
+      files: 3,
+      filePaths: ["Show/E01.mkv", "Show/E02.mp4", "Show/info.nfo"],
+    });
+    engine.handlers?.onDone?.();
+  }
+
+  it("converts non-mp4 videos, points history at the .mp4 and stops seeding", async () => {
+    convert.fail = false;
+    convert.calls = [];
+    const q = new DownloadQueue();
+    finishDownload(q, "show1");
+    await vi.waitFor(() => expect(q.getItems()[0]?.status).toBe("converting"));
+    expect(q.activeCount).toBe(1); // keeps /api/busy true so the server stays awake
+    convert.release();
+    await vi.waitFor(() => expect(q.getHistory()[0]?.id).toBe("show1"));
+    expect(convert.calls).toEqual(["/downloads/Show/E01.mkv"]);
+    expect(q.getHistory()[0]?.filePaths).toEqual([
+      "/downloads/Show/E01.mp4",
+      "/downloads/Show/E02.mp4",
+      "/downloads/Show/info.nfo",
+    ]);
+    expect(q.getItems()).toEqual([]);
+    expect(q.getSeed("show1")).toBeUndefined();
+    q.suspend();
+  });
+
+  it("keeps the original and seeds it when conversion fails", async () => {
+    convert.fail = true;
+    convert.calls = [];
+    const q = new DownloadQueue();
+    finishDownload(q, "show2");
+    await vi.waitFor(() => expect(q.getItems()[0]?.status).toBe("converting"));
+    convert.release();
+    await vi.waitFor(() => expect(q.getHistory()[0]?.id).toBe("show2"));
+    expect(q.getHistory()[0]?.filePaths?.[0]).toBe("/downloads/Show/E01.mkv");
+    expect(q.getSeed("show2")?.status).toBe("seeding");
     q.suspend();
   });
 });
