@@ -47,6 +47,38 @@ describe("ffmpegArgs", () => {
     expect(args).toContain("-c:s mov_text");
   });
 
+  it("turns Dolby/DTS audio into AAC sized by channel count, copies AAC", () => {
+    const p: Probe = {
+      durationSec: 10,
+      streams: [
+        { index: 0, codec_type: "video", codec_name: "h264" },
+        { index: 1, codec_type: "audio", codec_name: "eac3", channels: 6 },
+        { index: 2, codec_type: "audio", codec_name: "ac3", channels: 2 },
+        { index: 3, codec_type: "audio", codec_name: "aac", channels: 2 },
+      ],
+    };
+    const args = ffmpegArgs("in.mkv", "out.mp4", p, "libx264").join(" ");
+    expect(args).toContain("-c:a:0 aac -b:a:0 384k");
+    expect(args).toContain("-c:a:1 aac -b:a:1 128k");
+    expect(args).toContain("-c:a:2 copy");
+  });
+
+  it("keeps only English and Spanish audio, or everything if neither is there", () => {
+    const stream = (index: number, language: string) => ({
+      index, codec_type: "audio", codec_name: "aac", tags: { language },
+    });
+    const mixed: Probe = {
+      durationSec: 10,
+      streams: [{ index: 0, codec_type: "video", codec_name: "h264" }, stream(1, "rus"), stream(2, "eng"), stream(3, "spa"), stream(4, "fre")],
+    };
+    const kept = ffmpegArgs("in.mkv", "out.mp4", mixed, "libx264").join(" ");
+    expect(kept).toContain("-map 0:0 -map 0:2 -map 0:3 ");
+    expect(kept).not.toContain("0:1 ");
+    expect(kept).not.toContain("0:4");
+    const none: Probe = { durationSec: 10, streams: [{ index: 0, codec_type: "video", codec_name: "h264" }, stream(1, "rus"), stream(2, "fre")] };
+    expect(ffmpegArgs("in.mkv", "out.mp4", none, "libx264").join(" ")).toContain("-map 0:1 -map 0:2");
+  });
+
   it("re-encodes everything and drops subs in fallback mode", () => {
     const args = ffmpegArgs("in.mkv", "out.mp4", probe, "h264_videotoolbox", true).join(" ");
     expect(args).toContain("-c:v h264_videotoolbox");

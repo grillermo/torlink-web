@@ -23,7 +23,11 @@ export function mp4PathFor(file: string): string {
 
 // Codecs an .mp4 holds and players handle as is; anything else is re-encoded.
 const COPY_VIDEO = new Set(["h264", "hevc", "mpeg4", "av1"]);
-const COPY_AUDIO = new Set(["aac", "mp3", "ac3", "eac3"]);
+// Infuse's free tier only plays AAC/MP3 audio; Dolby (AC-3, E-AC-3/Atmos) and DTS ask for Pro.
+// So only those are copied and everything else becomes AAC (see audioBitrate).
+const COPY_AUDIO = new Set(["aac", "mp3"]);
+// Audio languages kept (ISO 639-2 and -1). If a file has none of them, all its audio is kept.
+const KEEP_LANGS = new Set(["eng", "en", "spa", "es"]);
 // Text subtitles become mov_text; bitmap ones (PGS, VobSub) can't go in an .mp4 and are dropped.
 const TEXT_SUBS = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"]);
 
@@ -31,7 +35,21 @@ export interface ProbeStream {
   index: number;
   codec_type?: string;
   codec_name?: string;
+  channels?: number;
   disposition?: { attached_pic?: number };
+  tags?: { language?: string };
+}
+
+// AAC bitrate for a re-encoded track: 64k per channel (stereo 128k, 5.1 384k), capped at 512k.
+function audioBitrate(channels = 2): string {
+  return `${Math.min(512, Math.max(1, channels) * 64)}k`;
+}
+
+// English and Spanish audio only; a file with neither keeps every track rather than going silent.
+function pickAudio(streams: ProbeStream[]): ProbeStream[] {
+  const audio = streams.filter((s) => s.codec_type === "audio");
+  const wanted = audio.filter((s) => KEEP_LANGS.has((s.tags?.language ?? "").toLowerCase()));
+  return wanted.length > 0 ? wanted : audio;
 }
 
 export interface Probe {
@@ -50,7 +68,7 @@ export function ffmpegArgs(
   transcodeAll = false,
 ): string[] {
   const video = probe.streams.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
-  const audio = probe.streams.filter((s) => s.codec_type === "audio");
+  const audio = pickAudio(probe.streams);
   const subs = transcodeAll
     ? []
     : probe.streams.filter((s) => s.codec_type === "subtitle" && TEXT_SUBS.has(s.codec_name ?? ""));
@@ -74,7 +92,7 @@ export function ffmpegArgs(
   }
   audio.forEach((s, i) => {
     if (!transcodeAll && COPY_AUDIO.has(s.codec_name ?? "")) args.push(`-c:a:${i}`, "copy");
-    else args.push(`-c:a:${i}`, "aac", `-b:a:${i}`, "192k");
+    else args.push(`-c:a:${i}`, "aac", `-b:a:${i}`, audioBitrate(s.channels));
   });
   if (subs.length > 0) args.push("-c:s", "mov_text");
 
