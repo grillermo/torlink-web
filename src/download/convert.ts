@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, promises as fs } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -146,6 +147,12 @@ function ffmpeg(tools: Tools, args: string[], durationSec: number, onProgress: (
   return new Promise((resolve, reject) => {
     const child = spawn(tools.ffmpeg, args, { stdio: ["ignore", "pipe", "pipe"] });
     running.add(child);
+    // Lowest CPU priority (nice 19): a conversion must never slow down the rest of the machine.
+    if (child.pid) {
+      try {
+        os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW);
+      } catch {}
+    }
     let stderr = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
