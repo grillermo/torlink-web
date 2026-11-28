@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { convertToMp4, ffmpegArgs, findTools, isConvertibleVideo, mp4PathFor, type Probe } from "./convert";
+import { convertToMp4, ffmpegArgs, findTools, isConvertibleVideo, mp4PathFor, needsFix, type Probe } from "./convert";
 
 describe("isConvertibleVideo", () => {
   it("picks videos that aren't mp4", () => {
@@ -112,5 +112,29 @@ describe("convertToMp4 (real ffmpeg)", async () => {
     expect(codecs).toEqual(["h264", "aac", "mov_text"]);
     // Running again after the original is gone finds the finished .mp4.
     await expect(convertToMp4(tools!, input)).resolves.toBe(out);
+  }, 60_000);
+
+  it.skipIf(!tools)("rewrites an .mp4 with AC-3 audio in place, and leaves an AAC one alone", async () => {
+    const make = (name: string, audio: string) => {
+      const file = path.join(dir, name);
+      execFileSync(tools!.ffmpeg, [
+        "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=2",
+        "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-c:a", audio, file,
+      ]);
+      return file;
+    };
+    const dolby = make("dolby.mp4", "ac3");
+    const plain = make("plain.mp4", "aac");
+    expect(await needsFix(tools!, dolby)).toBe(true);
+    expect(await needsFix(tools!, plain)).toBe(false);
+    expect(await needsFix(tools!, path.join(dir, "missing.mp4"))).toBe(false);
+    await expect(convertToMp4(tools!, dolby)).resolves.toBe(dolby);
+    expect(existsSync(dolby)).toBe(true);
+    expect(readdirSync(dir).filter((f) => f.includes("torlink-part"))).toEqual([]);
+    const codecs = execFileSync(tools!.ffprobe, [
+      "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", dolby,
+    ]).toString().trim().split("\n");
+    expect(codecs).toEqual(["h264", "aac"]);
+    expect(await needsFix(tools!, dolby)).toBe(false);
   }, 60_000);
 });

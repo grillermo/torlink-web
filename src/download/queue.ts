@@ -13,7 +13,7 @@ import {
 } from "./persist";
 import { saveHistory, saveHistorySync, type HistoryItem } from "./history";
 import { resolveDownloadPaths } from "./paths";
-import { convertToMp4, findTools, isConvertibleVideo, killConversions, mp4PathFor, serially } from "./convert";
+import { convertToMp4, findTools, isConvertibleVideo, isMp4, killConversions, mp4PathFor, needsFix, serially } from "./convert";
 import path from "node:path";
 import type { QueueItem, SeedItem } from "./types";
 import type { SourceId } from "../sources/types";
@@ -199,13 +199,19 @@ export class DownloadQueue extends EventEmitter {
     };
   }
 
-  // A finished download holding videos that aren't .mp4 gets them converted first (and
-  // the originals deleted); anything else, or no ffmpeg on this machine, completes now.
+  // A finished download holding videos that aren't Infuse-ready .mp4 gets them converted first
+  // (non-.mp4 originals deleted, .mp4 files rewritten in place); anything else, or no ffmpeg on this machine, completes now.
   private async finish(it: QueueItem): Promise<void> {
-    const hasVideo = (it.relativeFilePaths ?? []).some(isConvertibleVideo);
+    const files = it.relativeFilePaths ?? [];
+    const hasVideo = files.some((f) => isConvertibleVideo(f) || isMp4(f));
     const tools = hasVideo ? await findTools() : null;
     if (!tools) {
       if (hasVideo) console.error(`torlink: ffmpeg not found, leaving ${it.name} unconverted`);
+      this.complete(it);
+      return;
+    }
+    const checks = await Promise.all(files.map((f) => needsFix(tools, path.resolve(it.dir, f))));
+    if (!checks.some(Boolean)) {
       this.complete(it);
       return;
     }
@@ -230,7 +236,8 @@ export class DownloadQueue extends EventEmitter {
     void this.persist();
 
     const rel = [...(it.relativeFilePaths ?? [])];
-    const videos = rel.flatMap((file, i) => (isConvertibleVideo(file) ? [i] : []));
+    const checks = await Promise.all(rel.map((f) => needsFix(tools, path.resolve(it.dir, f))));
+    const videos = rel.flatMap((_, i) => (checks[i] ? [i] : []));
     let converted = 0;
     for (const [n, i] of videos.entries()) {
       const file = rel[i] ?? "";

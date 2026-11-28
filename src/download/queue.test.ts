@@ -112,7 +112,7 @@ describe("DownloadQueue seeding", () => {
 });
 
 describe("DownloadQueue history", () => {
-  it("persists exact completed download locations from torrent metadata", () => {
+  it("persists exact completed download locations from torrent metadata", async () => {
     const q = new DownloadQueue();
     q.add(
       {
@@ -132,6 +132,8 @@ describe("DownloadQueue history", () => {
     });
     engine.handlers?.onDone?.();
 
+    // An .mp4 is probed first (completion is async); this one doesn't exist on disk, so it passes.
+    await vi.waitFor(() => expect(q.getHistory()[0]).toBeDefined());
     expect(q.getHistory()[0]).toMatchObject({
       description: "Source description",
       rootPath: "/downloads/Movie",

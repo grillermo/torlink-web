@@ -16,6 +16,12 @@ export function isConvertibleVideo(file: string): boolean {
   return VIDEO_EXTS.has(path.extname(file).toLowerCase());
 }
 
+// An .mp4 download is left as is unless Infuse would reject it: audio it needs Pro for, or
+// extra audio languages (see needsFix).
+export function isMp4(file: string): boolean {
+  return path.extname(file).toLowerCase() === ".mp4";
+}
+
 // The .mp4 path a video converts to: same folder and name, .mp4 extension.
 export function mp4PathFor(file: string): string {
   return file.slice(0, file.length - path.extname(file).length) + ".mp4";
@@ -152,6 +158,20 @@ async function probe(tools: Tools, file: string): Promise<Probe> {
   return { streams: data.streams ?? [], durationSec: Number(data.format?.duration) || 0 };
 }
 
+// Whether a finished download's video needs the conversion pass: any non-.mp4 video, and an
+// .mp4 only when its audio isn't AAC/MP3 or it carries languages other than English/Spanish.
+export async function needsFix(tools: Tools, file: string): Promise<boolean> {
+  if (isConvertibleVideo(file)) return true;
+  if (!isMp4(file) || !existsSync(file)) return false;
+  try {
+    const { streams } = await probe(tools, file);
+    const audio = streams.filter((s) => s.codec_type === "audio");
+    return audio.some((s) => !COPY_AUDIO.has(s.codec_name ?? "")) || pickAudio(streams).length < audio.length;
+  } catch {
+    return false;
+  }
+}
+
 const running = new Set<ChildProcess>();
 
 // Stop every running ffmpeg (on quit). Its download stays "converting" and starts over
@@ -193,6 +213,7 @@ function ffmpeg(tools: Tools, args: string[], durationSec: number, onProgress: (
 }
 
 // Convert one video to .mp4 next to it and delete the original. Returns the .mp4 path.
+// An input that already is the .mp4 is rewritten in place (new audio, same file).
 // Resumable: if the original is gone but its .mp4 is there, a previous run finished it.
 // On failure the original stays and the partial output is removed.
 export async function convertToMp4(
@@ -206,6 +227,7 @@ export async function convertToMp4(
     throw new Error(`${path.basename(input)} is missing`);
   }
   const tmp = path.join(path.dirname(output), `.${path.basename(output)}.torlink-part`);
+  const inPlace = output === input;
   const info = await probe(tools, input);
   try {
     try {
@@ -218,7 +240,7 @@ export async function convertToMp4(
     await fs.rm(tmp, { force: true });
     throw e;
   }
-  await fs.rm(input, { force: true });
+  if (!inPlace) await fs.rm(input, { force: true });
   return output;
 }
 
