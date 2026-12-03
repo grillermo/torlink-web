@@ -47,6 +47,7 @@ declare module "webtorrent" {
     uploadLimit?: number;
     natPmp?: boolean;
     natUpnp?: boolean | "permanent";
+    secure?: 0 | 1 | 2;
   }
 
   class WebTorrent extends EventEmitter {

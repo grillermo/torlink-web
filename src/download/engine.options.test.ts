@@ -129,3 +129,18 @@ describe("TorrentEngine uTP opt-out (TORLINK_NO_UTP)", () => {
     expect(constructorCalls[0]).toMatchObject({ utp: false });
   });
 });
+
+describe("TorrentEngine peer handshake", () => {
+  it("passes secure: 0 so plaintext-only peers are not refused", async () => {
+    const { TorrentEngine } = await import("./engine");
+    const engine = new TorrentEngine();
+    engine.add(
+      "test-id",
+      "magnet:?xt=urn:btih:0000000000000000000000000000000000000000",
+      "/downloads",
+      {},
+    );
+    engine.destroy();
+    expect(constructorCalls[0]).toMatchObject({ secure: 0 });
+  });
+});

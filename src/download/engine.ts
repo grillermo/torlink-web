@@ -65,7 +65,12 @@ export class TorrentEngine {
       // webtorrent 3 (webtorrent/webtorrent#3019) dials over the one listening
       // uTP socket instead, which is why the dependency is on 3.x. The opt-out
       // stays for anyone who wants TCP-only peers.
+      //
+      // webtorrent 3 opens every outgoing peer with an encrypted handshake by
+      // default, which plaintext-only peers (torlink 1.10 among them) refuse.
+      // webtorrent 2 never encrypted, so neither does this.
       this.client = new WebTorrent({
+        secure: 0,
         downloadLimit: this.downloadLimit,
         uploadLimit: this.uploadLimit,
         ...(process.env.TORLINK_NO_UTP ? { utp: false } : {}),
