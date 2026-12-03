@@ -119,6 +119,37 @@ every fork commit names its upstream source.
 | `dd5f1bc5` | 2026-07-02 | feat: paginate the fitgirl feed three pages deep for fuller browse and search | `28246c55` | |
 | `66913d34` | 2026-07-09 | feat: add BitTorrented as a search source (#78) | `35b6a595` | |
 | `afe61920` | 2026-07-10 | fix: optimize 1337x scraper loading speed (#70) | `ab22751d` | |
+| `dbe543b4` | 2026-07-02 | fix: drop SolidTorrents so games stop showing under TV (#33) | `4ff8eeb` | TUI parts dropped; web source tags, `.source-solid` and tests updated |
+| `75af6430` | 2026-07-05 | fix: disable NAT-PMP on macOS to prevent EADDRINUSE crash on port 5350 (#45) | `fe25292` | NAT-PMP option merged with the fork's bandwidth limits; tests in `engine.options.test.ts` |
+| `8673f744` | 2026-07-05 | feat: sort search results by date added (#48) | `8845d1f` | Plus `0c0b8cb`: the Added header toggles the new sort, for touch |
+| `661f90f7` | 2026-07-07 | feat: make search streaming fluid and the ? cheatsheet responsive | `9f6248c` | Partial: only the abortable backoff sleep in `src/util/net.ts` |
+| `f638f041` | 2026-07-10 | fix: rebuild node-datachannel from source when prebuild fails on Node 22+ (#64) | `b7f56a7` | No preview files; `files` keeps `dist` plus the script |
+| `c6d84bd0` | 2026-07-09 | fix: add HTTP tracker endpoints and name the exact WebRTC build packages | `b5a2ca9` |  |
+| `31020f37` | 2026-07-12 | fix: safely handle webtorrent getter errors during metadata parsing (#86) | `60ccc89` |  |
+| `d0370c3c` | 2026-07-13 | fix: run without WebRTC peers when the native module is missing (#89) | `7136af4` | Covers the `torlnk` bin only; `./serve` runs `dist/index.js` |
+| `73a50933` | 2026-07-22 | fix(boot): keep startup resilient when saved state fails to restore (#111) | `77ca357` | Queue keeps cached-metadata starts and has no download cap; boot guard ported to `Core.boot` |
+| `52934086` | 2026-07-22 | fix(boot): pin uint8-util 2.2.6 and self-heal boot after engine crashes | `7892627` | Crash-boot breaker and rejection containment wired into `Core.boot` and `src/index.ts`; safe mode also pauses `converting` items |
+| `1aac0bf6` | 2026-07-22 | refactor(boot): drop guards that cannot fire and document the ones that can | `202510d` | Partial: `src/download` only |
+| `de43d0f0` | 2026-07-31 | fix(engine): ensure stats safely handles getter errors and invalid timeRemaining values (#126) | `897a141` |  |
+| `ace41fb9` | 2026-08-13 | fix: keep a torrent's own trackers in the magnet built from its file (#146) | `963866a` |  |
+| `d5e75cbc` | 2026-08-15 | fix: retry apibay search when it answers with its no-results sentinel (#155) | `9d78e8e` |  |
+| `9d892658` | 2026-08-28 | fix: take node-datachannel's prebuilt binaries instead of its install script (#173) | `0e1a3bc` | Lockfile regenerated from the fork's own |
+| `0cb8ca23` | 2026-08-28 | fix: keep an unreadable feed date out of the sort comparator (#174) | `9fca1c3` | stripControl tests from the skipped 87880d25 left out |
+| `476782e4` | 2026-08-28 | fix: make EZTV answer a search instead of returning nothing (#177) | `4b06379` |  |
+| `f178b42a` | 2026-08-28 | fix: stop the search cache growing without a ceiling (#179) | `f5451b4` |  |
+| `2ede3e4e` | 2026-08-28 | fix: merge duplicate rows instead of dropping the losers' trackers (#175) | `773c448` | Dedupe moved to `src/web/dedupe.ts`; bare-infohash `parseInput` (bf2daceb) not taken |
+| `833dadb0` | 2026-08-28 | feat: add TORLINK_NO_WEBRTC to turn the WebRTC stack off per machine (#178) | `5981f0b` |  |
+| `f187dd65` | 2026-08-29 | fix(sources): normalize base32 infohashes in 1337x scraper (#181) | `b8e50f7` | Superseded by c9f0ab0e |
+| `918d3f6c` | 2026-08-29 | fix: seed shutdown, the serve body cap, and trackers on resume | `9a12543` | Partial: only trackers on resume (`trackersOf` passed as announce) |
+| `353c3328` | 2026-09-06 | fix(download): disable uTP to prevent ENOBUFS socket exhaustion crashes (#185) | `8fe97ff` | Superseded by cd230f1d |
+| `cd230f1d` | 2026-09-06 | fix(download): restore uTP by default, add TORLINK_NO_UTP opt-out | `796dff1` | Merged with the fork's bandwidth limits |
+| `467c0e4c` | 2026-09-27 | fix(download): start a restored seed's grace after its piece check | `e3ff15b` | Only the ready-handler test added to the fork's `engine.test.ts` |
+| `21038718` | 2026-10-07 | fix(search): cap Retry-After waits, add a headless --timeout | `e58d1d1` | Partial: only the Retry-After cap; BitTorrented now answers 503 with Retry-After: 86400 |
+| `1d5bf929` | 2026-10-09 | fix(search): sort FitGirl search feed by relevance (#198) | `7a786b7` |  |
+| `2992acb1` | 2026-11-04 | fix(download): take webtorrent 3 so uTP peers share one UDP socket (#205) (#208) | `52da895` | Drops the uint8-util pin; lockfile regenerated from the fork's own |
+| `c9f0ab0e` | 2026-11-04 | fix(search): drop 1337x, now behind a browser challenge on every mirror (#211) | `14ef5b1` | Web source tags and `.source-1337x` lose their 1337x cases |
+| `394b0b66` | 2026-11-06 | fix: pin plaintext peers and harden the bound daemon, bump to 1.11.0 | `4eec87c` | Partial: only the `secure: 0` plaintext-peer pin |
+| `ae64054a` | 2026-11-08 | fix: release discarded HTTP response bodies (#212) | `106553e` | Plus `0d9d419`: typed the test table for the fork's typecheck |
 
 ## Upstream commits left out
 
@@ -128,6 +159,7 @@ Revisit an entry when the conflict may be gone.
 
 | Upstream | Date | Upstream subject | Conflicts with | Why it is left out | Decided |
 |---|---|---|---|---|---|
+| `6e4c36ed` | 2026-07-09 | fix: coalesce streaming search updates so input bursts aren't dropped (#80) | Ink TUI | Throttles Ink re-renders so they don't block stdin; the web search hook has no such input path | 2026-12-03 |
 
 ## Issue reviews
 
