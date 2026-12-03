@@ -52,7 +52,7 @@ describe("fetchResilient", () => {
     expect(await result.text()).toBe("success");
   });
 
-  it.each([
+  it.each<{ status: number; headers: Record<string, string>; retries: number }>([
     { status: 503, headers: {}, retries: 0 },
     { status: 503, headers: { server: "cloudflare" }, retries: 3 },
     { status: 503, headers: { server: "ddos-guard" }, retries: 3 },
