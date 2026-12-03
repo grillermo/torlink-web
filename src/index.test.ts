@@ -77,6 +77,7 @@ describe("startup public URL", () => {
       core: startup.core,
       publicBaseUrl: "https://files.example.test",
     }));
-    expect(processOn).toHaveBeenCalledTimes(3);
+    // SIGINT, SIGTERM, uncaughtException and unhandledRejection.
+    expect(processOn).toHaveBeenCalledTimes(4);
   });
 });

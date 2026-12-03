@@ -7,6 +7,7 @@ import { createTorlinkServer } from "./server/http";
 import { openBrowser } from "./server/open";
 import { parseMagnet } from "./sources/magnet";
 import { magnetFromTorrentFile } from "./sources/torrentFile";
+import { containUnhandledRejections, logCrash } from "./util/crashlog";
 import { VERSION } from "./version";
 
 loadEnvironment();
@@ -28,10 +29,17 @@ if (cmd.kind === "invalid") {
 }
 if (cmd.kind !== "run") process.exit(1);
 
+// An unhandled promise rejection must never take the whole server down:
+// webtorrent can produce one from inside its own async internals where no
+// caller's try/catch or error event can reach (see util/crashlog.ts). Each one
+// is logged to crash.log and echoed to the server's output.
+containUnhandledRejections({ echo: true });
+
 const lifecycle = new StartupLifecycle((code) => process.exit(code));
 process.on("SIGINT", () => lifecycle.terminate(0));
 process.on("SIGTERM", () => lifecycle.terminate(0));
 process.on("uncaughtException", (error) => {
+  logCrash("uncaughtException", error);
   console.error(error);
   lifecycle.fail(1);
 });

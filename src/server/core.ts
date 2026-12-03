@@ -11,7 +11,14 @@ import { DownloadQueue, type AddInput } from "../download/queue";
 import { loadQueue, loadSeeds } from "../download/persist";
 import { loadHistory } from "../download/history";
 import { reconcileQueue } from "../download/reconcile";
+import {
+  BOOT_SETTLE_MS,
+  armBootMarker,
+  disarmBootMarker,
+  wasBootInterrupted,
+} from "../download/bootguard";
 import { cleanText, truncate } from "../util/format";
+import { logCrash } from "../util/crashlog";
 
 export interface ActionResult {
   ok: boolean;
@@ -37,14 +44,24 @@ export class Core extends EventEmitter {
     const cfg = await loadConfig();
     const q = new DownloadQueue();
     q.setTrackers(cfg.trackers);
+    // Crash-boot breaker: a marker left behind by the previous boot means it
+    // died mid-restore, so this one restores everything paused with the engine
+    // cold (safe mode) instead of walking into the same explosion.
+    const safeBoot = wasBootInterrupted();
+    armBootMarker();
     // The server must always come up: a restore that throws would otherwise
     // keep the whole app down, so a broken saved state is logged and skipped.
     try {
-      q.restore(reconcileQueue(await loadQueue()));
+      q.restore(reconcileQueue(await loadQueue()), { safe: safeBoot });
       q.restoreHistory(await loadHistory());
-      q.restoreSeeds(await loadSeeds());
+      q.restoreSeeds(await loadSeeds(), { safe: safeBoot });
     } catch (e) {
+      logCrash("boot-restore", e);
       console.error("[torlink] could not restore saved downloads:", e);
+    }
+    setTimeout(disarmBootMarker, BOOT_SETTLE_MS).unref();
+    if (safeBoot) {
+      console.error("[torlink] recovered from a crashed start: restored downloads are paused");
     }
     q.setThrottle(cfg.maxDownloadKbps, cfg.maxUploadKbps);
     return new Core(cfg, q);
