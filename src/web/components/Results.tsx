@@ -180,7 +180,7 @@ export function Results() {
       /> : <>
         <div className="result-status">{status()}</div>
         {results.length > 0 ? <div className={`col result-list ${showStats ? "" : "no-stats"}`}>
-          <div className="result-grid result-head dim b"><span>#</span><span>Name</span><span>{showStats ? sortHeader("size", "Size") : "Added"}</span><span>{showStats ? sortHeader("seeders", "Seed:Lch") : ""}</span></div>
+          <div className="result-grid result-head dim b"><span>#</span><span>Name</span><span>{showStats ? sortHeader("size", "Size") : sortHeader("added", "Added")}</span><span>{showStats ? sortHeader("seeders", "Seed:Lch") : ""}</span></div>
           {results.map((result, index) => {
             const selected = index === clamped;
             return <div className="col" key={result.infoHash}>
