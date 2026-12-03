@@ -68,9 +68,9 @@ When the fork gains a feature, add it here in the same commit, so the next sync 
   token handling are skipped.
 - **In-app quitting** (`73357514`). There is no quit action; the wake wrapper manages the
   process. Upstream changes to quit flows are ported without that part.
-- **Shutdown when downloads are done** (`fe50ea57` reverted `f260afbe`). Sleeping is the wake
+- **Shutdown when downloads are done** (`ef6fa89a` reverted `a7c2da39`). Sleeping is the wake
   wrapper's job.
-- **ASCII wordmark logo** (`aba5b9a9`). Upstream logo fixes are skipped.
+- **ASCII wordmark logo** (`6b29522c`). Upstream logo fixes are skipped.
 
 ## Syncing
 
