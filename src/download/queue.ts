@@ -16,6 +16,7 @@ import { resolveDownloadPaths } from "./paths";
 import { convertToMp4, findTools, isConvertibleVideo, isMp4, killConversions, mp4PathFor, needsFix, serially } from "./convert";
 import path from "node:path";
 import { disarmBootMarker } from "./bootguard";
+import { trackersOf } from "../sources/magnet";
 import type { QueueItem, SeedItem } from "./types";
 import type { SourceId } from "../sources/types";
 
@@ -143,8 +144,14 @@ export class DownloadQueue extends EventEmitter {
     // Start from the stored .torrent metadata when we have it — no swarm
     // round-trip to fetch metadata we already hold. Same rule as startSeeding.
     const source = torrentMetaExists(item.id) ? torrentMetaPath(item.id) : item.magnet;
+    // The magnet's own trackers ride along regardless of which source won.
+    // A row merged from several sources carries all of their announce URLs
+    // (see mergeMagnetTrackers), and a stored .torrent only knows the list it
+    // shipped with, so passing them explicitly is what keeps that merge from
+    // being undone on resume. webtorrent dedupes announce internally.
+    const announce = [...(trackersOf(item.magnet) ?? []), ...this.trackers];
     try {
-      this.engine.add(item.id, source, item.dir, this.engineHandlers(item.id), this.trackers);
+      this.engine.add(item.id, source, item.dir, this.engineHandlers(item.id), announce);
     } catch (e) {
       // engine.add routes webtorrent's own synchronous failures through
       // onError, so the only throw that reaches here is the client failing to

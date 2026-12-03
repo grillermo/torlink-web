@@ -19,6 +19,7 @@ afterAll(async () => {
 const engine = vi.hoisted(() => ({
   handlers: undefined as AddHandlers | undefined,
   adds: [] as Array<{ id: string; source: string; dir: string }>,
+  announces: [] as Array<string[] | undefined>,
 }));
 
 vi.mock("./engine", () => ({
@@ -29,9 +30,11 @@ vi.mock("./engine", () => ({
       source: string,
       dir: string,
       handlers: AddHandlers,
+      announce?: string[],
     ): void {
       engine.handlers = handlers;
       engine.adds.push({ id, source, dir });
+      engine.announces.push(announce);
     }
 
     setLimits(): void {}
@@ -249,6 +252,28 @@ vi.mock("./persist", async (importOriginal) => {
 });
 
 describe("DownloadQueue engine source", () => {
+  // A row merged from several sources carries every source's announce URLs on
+  // its magnet. Once the stored .torrent is what reaches webtorrent, that magnet
+  // is out of the picture, so the merged trackers have to be passed as announce
+  // or the merge is undone on the first resume.
+  it("carries the magnet's trackers even when the .torrent is used", () => {
+    engine.adds.length = 0;
+    engine.announces.length = 0;
+    persistHarness.existing.add("merged");
+    const magnet = `magnet:?xt=urn:btih:merged&tr=${encodeURIComponent("udp://from-a.test:1337/announce")}&tr=${encodeURIComponent("udp://from-b.test:1337/announce")}`;
+    const q = new DownloadQueue();
+
+    q.add({ id: "merged", name: "Merged", magnet }, "/downloads");
+
+    expect(engine.adds.at(-1)?.source).toBe("/meta/merged.torrent");
+    expect(engine.announces.at(-1)).toEqual(
+      expect.arrayContaining(["udp://from-a.test:1337/announce", "udp://from-b.test:1337/announce"]),
+    );
+    persistHarness.existing.delete("merged");
+    q.suspend();
+  });
+
+
   it("starts from the stored .torrent file when metadata is cached", () => {
     engine.adds.length = 0;
     persistHarness.existing.add("cached");
