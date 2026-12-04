@@ -235,7 +235,7 @@ export class DownloadQueue extends EventEmitter {
     };
   }
 
-  // A finished download holding videos that aren't Infuse-ready .mp4 gets them converted first
+  // A finished download holding videos that aren't TV- and Infuse-ready .mp4 gets them converted first
   // (non-.mp4 originals deleted, .mp4 files rewritten in place); anything else, or no ffmpeg on this machine, completes now.
   private async finish(it: QueueItem): Promise<void> {
     const files = it.relativeFilePaths ?? [];

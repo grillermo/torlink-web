@@ -46,9 +46,13 @@ and adapt the upstream change around it.
 - **Completed downloads detail pages and file serving**: completed torrents have detail pages,
   history persists source descriptions and exact file paths, and the server serves completed files
   with device download links under a public base URL (`publicBaseUrl` in `src/server/state.ts`).
-- **mp4 conversion for Infuse**: finished videos are remuxed by ffmpeg into an mp4 with AAC audio
-  (English/Spanish tracks only), the original deleted, at the lowest CPU priority, with a
-  `converting` state that counts as busy. Lives in `src/download/convert.ts`, `src/download/queue.ts`.
+- **mp4 conversion for Infuse and TV browsers**: finished videos are converted by ffmpeg into an mp4
+  with 8-bit H.264 video up to 1080p (HEVC, AV1, 10-bit, 4K re-encoded on VideoToolbox, HDR
+  tone-mapped) and AAC audio (English/Spanish tracks only), text subtitles, chapters and tags kept,
+  each output checked against its original before the original is deleted, at the lowest CPU
+  priority, with a `converting` state that counts as busy. `scripts/convert-library.ts` runs the
+  same conversion over an existing library (every language kept). Lives in
+  `src/download/convert.ts`, `src/download/queue.ts`, `scripts/convert-library.ts`.
 - **Wake wrapper**: a Go proxy (`torlink-wake`) on port 5173 starts the Node server on 5174
   on demand and puts it to sleep when idle with nothing downloading or converting. Lives in
   `wake/`, `serve`, the busy endpoint in `src/server/http.ts`, env `TORLINK_PORT`,
