@@ -54,6 +54,7 @@ export interface ProbeStream {
   width?: number;
   height?: number;
   color_transfer?: string;
+  bit_rate?: string;
   disposition?: { attached_pic?: number };
   tags?: { language?: string };
 }
@@ -98,6 +99,21 @@ export interface Probe {
   streams: ProbeStream[];
   durationSec: number;
   chapters?: number;
+  bitRate?: number; // the whole file's, bits per second
+}
+
+// The ceiling for a re-encode, in bits per second: 1.5x the source video's bitrate (H.264 needs
+// more than HEVC for the same picture), scaled down with the picture when shrinking 4K, kept
+// within 1.5-12 Mbps. VideoToolbox's quality mode alone spends several times the source's bits
+// on film grain (Akira: 28 Mbps from a 6 Mbps source) for no measurable gain; capped it lands
+// near the source's size at the same SSIM.
+export function maxBitrate(video: ProbeStream, probe: Probe, outWidth: number): number {
+  let src = Number(video.bit_rate) || 0;
+  if (!src && probe.bitRate) src = probe.bitRate * 0.9; // the file's, minus a guess at audio
+  const width = video.width || outWidth || MAX_WIDTH;
+  if (!src) src = 8e6 * (width * (video.height || (width * 9) / 16)) / (1920 * 1080);
+  const scale = outWidth && width > outWidth ? (outWidth / width) ** 2 : 1;
+  return Math.round(Math.min(12e6, Math.max(1.5e6, src * 1.5 * scale)));
 }
 
 // What a conversion keeps: the main video, the chosen audio, text subtitles and cover art
@@ -156,7 +172,8 @@ export function ffmpegArgs(
       if (vt) {
         // q 75: about 70% of an HEVC source's bitrate at SSIM 0.986; higher doubles the size
         // for no visible gain, lower softens the picture.
-        args.push("-c:v:0", "h264_videotoolbox", "-q:v", "75", "-profile:v", "high");
+        const cap = maxBitrate(video, probe, wide ? MAX_WIDTH : video.width ?? 0);
+        args.push("-c:v:0", "h264_videotoolbox", "-q:v", "75", "-maxrate", String(cap), "-bufsize", String(cap * 2), "-profile:v", "high");
         if (!hwTonemap) args.push("-pix_fmt", "yuv420p");
       } else {
         args.push("-c:v:0", videoEncoder, "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p");
@@ -225,13 +242,14 @@ async function probe(tools: Tools, file: string): Promise<Probe> {
   );
   const data = JSON.parse(stdout) as {
     streams?: ProbeStream[];
-    format?: { duration?: string };
+    format?: { duration?: string; bit_rate?: string };
     chapters?: unknown[];
   };
   return {
     streams: data.streams ?? [],
     durationSec: Number(data.format?.duration) || 0,
     chapters: data.chapters?.length ?? 0,
+    bitRate: Number(data.format?.bit_rate) || 0,
   };
 }
 

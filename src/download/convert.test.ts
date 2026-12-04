@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { checkOutput, convertToMp4, ffmpegArgs, findTools, isConvertibleVideo, mp4PathFor, needsFix, tvReadyVideo, type Probe } from "./convert";
+import { checkOutput, convertToMp4, ffmpegArgs, findTools, isConvertibleVideo, maxBitrate, mp4PathFor, needsFix, tvReadyVideo, type Probe } from "./convert";
 
 describe("isConvertibleVideo", () => {
   it("picks videos that aren't mp4", () => {
@@ -82,7 +82,8 @@ describe("ffmpegArgs", () => {
   it("re-encodes HEVC, 10-bit, 4K and HDR video to 8-bit H.264 at most 1080p", () => {
     const v = (extra: object): Probe => ({ durationSec: 10, streams: [{ index: 0, codec_type: "video", ...extra }] });
     const hevc = ffmpegArgs("in.mp4", "out.mp4", v({ codec_name: "hevc", pix_fmt: "yuv420p10le", width: 1920, height: 1080 }), "h264_videotoolbox").join(" ");
-    expect(hevc).toContain("-c:v:0 h264_videotoolbox -q:v 75 -profile:v high -pix_fmt yuv420p");
+    // No bitrate known: 1080p is assumed to be 8 Mbps, capped at 1.5x that.
+    expect(hevc).toContain("-c:v:0 h264_videotoolbox -q:v 75 -maxrate 12000000 -bufsize 24000000 -profile:v high -pix_fmt yuv420p");
     expect(hevc).not.toContain("-vf");
     const tenBit = ffmpegArgs("in.mp4", "out.mp4", v({ codec_name: "h264", pix_fmt: "yuv420p10le", width: 1280 }), "libx264").join(" ");
     expect(tenBit).toContain("-c:v:0 libx264");
@@ -114,6 +115,20 @@ describe("ffmpegArgs", () => {
     expect(args).toContain("-c:v:0 h264_videotoolbox");
     expect(args).not.toContain("0:3");
     expect(args).not.toContain("copy");
+  });
+});
+
+describe("maxBitrate", () => {
+  const v = { index: 0, codec_type: "video", codec_name: "hevc", width: 1920, height: 1080 };
+  it("is 1.5x the source video, within 1.5-12 Mbps", () => {
+    expect(maxBitrate({ ...v, bit_rate: "6000000" }, { streams: [], durationSec: 1 }, 1920)).toBe(9e6);
+    expect(maxBitrate({ ...v, bit_rate: "500000" }, { streams: [], durationSec: 1 }, 1920)).toBe(1.5e6);
+    expect(maxBitrate({ ...v, bit_rate: "20000000" }, { streams: [], durationSec: 1 }, 1920)).toBe(12e6);
+  });
+  it("falls back to the file's bitrate, and shrinks with a 4K picture", () => {
+    expect(maxBitrate(v, { streams: [], durationSec: 1, bitRate: 4e6 }, 1920)).toBe(5.4e6);
+    const uhd = { ...v, width: 3840, height: 2160, bit_rate: "20000000" };
+    expect(maxBitrate(uhd, { streams: [], durationSec: 1 }, 1920)).toBe(7.5e6);
   });
 });
 
