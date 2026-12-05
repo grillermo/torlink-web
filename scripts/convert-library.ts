@@ -8,7 +8,13 @@
 // One file at a time at the lowest CPU priority; a failure leaves that original untouched and
 // moves on. Files changed in the last hour are skipped, so a download still being written is
 // never converted under the torrent client.
+//
+// Several workers can share a library (another Mac converting copies and moving them back):
+// each file is claimed with a ".<name>.converting" file beside it, created exclusively, and
+// checked again right before converting, so a file another worker finished or is working on
+// is skipped. A claim older than 12 hours is taken to be left over from a crash.
 import { promises as fs } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { convertToMp4, findTools, isConvertibleVideo, isMp4, needsFix } from "../src/download/convert";
 
@@ -58,8 +64,38 @@ if (dryRun) {
   process.exit(0);
 }
 
-let done = 0, failed = 0, before = 0, after = 0;
+const STALE_CLAIM_MS = 12 * 3600_000;
+function claimPath(file: string): string {
+  return path.join(path.dirname(file), `.${path.basename(file)}.converting`);
+}
+// Claim a file for this worker; false when another worker has it.
+async function claim(file: string): Promise<boolean> {
+  const p = claimPath(file);
+  try {
+    const st = await fs.stat(p);
+    if (Date.now() - st.mtimeMs < STALE_CLAIM_MS) return false;
+    await fs.rm(p, { force: true });
+  } catch {}
+  try {
+    await fs.writeFile(p, `${os.hostname()} ${process.pid}\n`, { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let done = 0, failed = 0, skipped = 0, before = 0, after = 0;
 for (const [i, file] of todo.entries()) {
+  if (!(await needsFix(tools, file, opts))) {
+    skipped++;
+    log(`[${i + 1}/${todo.length}] already converted (another worker): ${file}`);
+    continue;
+  }
+  if (!(await claim(file))) {
+    skipped++;
+    log(`[${i + 1}/${todo.length}] claimed by another worker: ${file}`);
+    continue;
+  }
   const size = (await fs.stat(file)).size;
   const started = Date.now();
   log(`[${i + 1}/${todo.length}] ${file} (${gb(size)})`);
@@ -73,7 +109,9 @@ for (const [i, file] of todo.entries()) {
   } catch (e) {
     failed++;
     log(`  FAILED, original kept: ${e instanceof Error ? e.message : e}`);
+  } finally {
+    await fs.rm(claimPath(file), { force: true });
   }
 }
-log(`done: ${done} converted (${gb(before)} -> ${gb(after)}), ${failed} failed`);
+log(`done: ${done} converted (${gb(before)} -> ${gb(after)}), ${failed} failed, ${skipped} left to other workers`);
 process.exit(failed > 0 ? 1 : 0);
