@@ -175,6 +175,10 @@ export function ffmpegArgs(
         // for no visible gain, lower softens the picture.
         args.push("-c:v:0", "h264_videotoolbox", "-q:v", "75", "-maxrate", String(cap), "-bufsize", String(cap * 2), "-profile:v", "high");
         if (!hwTonemap) args.push("-pix_fmt", "yuv420p");
+      } else if (videoEncoder === "h264_nvenc") {
+        // NVIDIA: CQ 27 matched the M2's SSIM (0.985) at the smallest size of any encoder tried,
+        // 12x real time on an RTX 4070.
+        args.push("-c:v:0", "h264_nvenc", "-preset", "p6", "-tune", "hq", "-rc", "vbr", "-cq", "27", "-b:v", "0", "-maxrate", String(cap), "-bufsize", String(cap * 2), "-profile:v", "high", "-pix_fmt", "yuv420p");
       } else {
         // On a CPU (an Intel Mac, Linux) x264 veryfast CRF 20 matches the M2's SSIM at a third
         // of the size its VideoToolbox makes at a set bitrate; same ceiling as above.
