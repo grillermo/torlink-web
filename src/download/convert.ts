@@ -169,14 +169,16 @@ export function ffmpegArgs(
       } else if (wide) {
         args.push("-vf", `scale=${MAX_WIDTH}:-2`);
       }
+      const cap = video ? maxBitrate(video, probe, wide ? MAX_WIDTH : video.width ?? 0) : 0;
       if (vt) {
         // q 75: about 70% of an HEVC source's bitrate at SSIM 0.986; higher doubles the size
         // for no visible gain, lower softens the picture.
-        const cap = maxBitrate(video, probe, wide ? MAX_WIDTH : video.width ?? 0);
         args.push("-c:v:0", "h264_videotoolbox", "-q:v", "75", "-maxrate", String(cap), "-bufsize", String(cap * 2), "-profile:v", "high");
         if (!hwTonemap) args.push("-pix_fmt", "yuv420p");
       } else {
-        args.push("-c:v:0", videoEncoder, "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p");
+        // On a CPU (an Intel Mac, Linux) x264 veryfast CRF 20 matches the M2's SSIM at a third
+        // of the size its VideoToolbox makes at a set bitrate; same ceiling as above.
+        args.push("-c:v:0", videoEncoder, "-preset", "veryfast", "-crf", "20", "-maxrate", String(cap), "-bufsize", String(cap * 2), "-pix_fmt", "yuv420p");
       }
     }
   }

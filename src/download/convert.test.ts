@@ -86,7 +86,7 @@ describe("ffmpegArgs", () => {
     expect(hevc).toContain("-c:v:0 h264_videotoolbox -q:v 75 -maxrate 12000000 -bufsize 24000000 -profile:v high -pix_fmt yuv420p");
     expect(hevc).not.toContain("-vf");
     const tenBit = ffmpegArgs("in.mp4", "out.mp4", v({ codec_name: "h264", pix_fmt: "yuv420p10le", width: 1280 }), "libx264").join(" ");
-    expect(tenBit).toContain("-c:v:0 libx264");
+    expect(tenBit).toContain("-c:v:0 libx264 -preset veryfast -crf 20 -maxrate ");
     const uhd = ffmpegArgs("in.mp4", "out.mp4", v({ codec_name: "h264", pix_fmt: "yuv420p", width: 3840, height: 2160 }), "h264_videotoolbox").join(" ");
     expect(uhd).toContain("-vf scale=1920:-2");
     const hdr = ffmpegArgs("in.mp4", "out.mp4", v({ codec_name: "hevc", pix_fmt: "yuv420p10le", width: 3840, height: 1600, color_transfer: "smpte2084" }), "h264_videotoolbox").join(" ");
