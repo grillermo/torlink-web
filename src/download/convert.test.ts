@@ -93,6 +93,9 @@ describe("ffmpegArgs", () => {
     expect(hdr).toContain("-hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld -i in.mp4");
     expect(hdr).toContain("-vf scale_vt=w=1920:h=800:color_matrix=bt709:color_primaries=bt709:color_transfer=bt709");
     expect(hdr).not.toContain("-pix_fmt");
+    // scale_vt tags its output BT.709 itself; adding -colorspace and friends on top makes
+    // VideoToolbox's filter fail with "Function not implemented" (both 4K HDR library files did).
+    expect(hdr).not.toContain("-colorspace");
   });
 
   it("keeps every audio language and the cover art when asked", () => {

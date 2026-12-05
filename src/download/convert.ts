@@ -178,7 +178,6 @@ export function ffmpegArgs(
       } else {
         args.push("-c:v:0", videoEncoder, "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p");
       }
-      if (hdr) args.push("-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709");
     }
   }
   audio.forEach((s, i) => {
