@@ -104,9 +104,11 @@ every fork commit names its upstream source.
    would break a feature in [What the fork adds](#what-the-fork-adds-and-must-keep), keep the fork's
    behavior and adapt the upstream change around it. Split a large commit into several fork commits
    when that keeps each one coherent.
+   The fork installs with pnpm: drop any `package-lock.json` change and run `pnpm install` to update
+   `pnpm-lock.yaml`.
 5. **Check the import did not quietly break a feature.** For each item in
    [What the fork adds](#what-the-fork-adds-and-must-keep), confirm it survived.
-6. **Pass the definition of done**: `npm run typecheck`, `npm test`, `npm run build`, and
+6. **Pass the definition of done**: `pnpm run typecheck`, `pnpm test`, `pnpm run build`, and
    `go test ./...` in `wake/` if it changed. Upstream tests that assume something the fork changed
    get adjusted in a follow-up commit that names the upstream commit.
 7. **Record it.** Add a row per upstream commit to

@@ -53,17 +53,17 @@ To run or work on torlink locally:
 1. Clone the repository and open the folder.
 2. Install dependencies:
    ```sh
-   npm install
+   pnpm install
    ```
 3. Run the web development environment in two terminals:
    ```sh
-   npm run dev:server
-   npm run dev
+   pnpm run dev:server
+   pnpm run dev
    ```
-   Open the Vite URL shown by `npm run dev` (usually `http://localhost:5173`).
+   Open the Vite URL shown by `pnpm run dev` (usually `http://localhost:5173`).
    Or build it and run the bundled version:
    ```sh
-   npm run build
+   pnpm run build
    npx torlnk
    ```
 

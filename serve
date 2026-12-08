@@ -14,18 +14,18 @@ SESSION=torlink
 # shellcheck source=/dev/null
 . "$HOME/c/server/serve-in-place.sh"
 
-# 5173 is also the Vite dev server port, so `npm run dev` and this cannot both be up at once.
+# 5173 is also the Vite dev server port, so `pnpm run dev` and this cannot both be up at once.
 PORT="${TORLINK_PORT:-5173}"
 NODE_PORT="${TORLINK_NODE_PORT:-5174}"
 
 if [ ! -d node_modules ]; then
   echo "==> installing dependencies"
-  npm ci
+  pnpm install --frozen-lockfile
 fi
 
 # Build before touching the running pane, so a broken build leaves the old server up.
 echo "==> building server + web"
-npm run build
+pnpm run build
 echo "==> building the wake wrapper"
 (cd wake && go build -o torlink-wake .)
 
