@@ -227,6 +227,34 @@ describe("DownloadQueue TV naming fix", () => {
     q.suspend();
   });
 
+  it("moves a loose TV episode with no wrapping folder into Show/Season N and stops seeding", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "torlink-tvname-loose-"));
+    const file = "Harry.Potter.and.the.Philosophers.Stone.S01E02.1080p.HEVC.x265-MeGusta[EZTVx.to].mp4";
+    writeFileSync(join(dir, file), "data");
+
+    const q = new DownloadQueue();
+    q.add({ id: "hp1", name: file, magnet: "magnet:?xt=urn:btih:hp1" }, dir);
+    engine.handlers?.onMetadata?.({
+      name: file,
+      total: 10,
+      files: 1,
+      filePaths: [file],
+    });
+    engine.handlers?.onDone?.();
+
+    await vi.waitFor(() => expect(q.getHistory()[0]?.id).toBe("hp1"));
+    const showDir = join(dir, "Harry Potter and the Philosophers Stone", "Season 1");
+    expect(existsSync(join(showDir, file))).toBe(true);
+    expect(existsSync(join(dir, file))).toBe(false);
+    expect(q.getHistory()[0]?.name).toBe("Harry Potter and the Philosophers Stone");
+    expect(q.getHistory()[0]?.filePaths).toEqual([join(showDir, file)]);
+    // Moved out from under the torrent's declared layout, so it can no longer verify and seed it.
+    expect(q.getSeed("hp1")).toBeUndefined();
+
+    rmSync(dir, { recursive: true, force: true });
+    q.suspend();
+  });
+
   it("leaves an already-clean show folder alone and keeps seeding", async () => {
     const dir = mkdtempSync(join(tmpdir(), "torlink-tvname-clean-"));
     mkdirSync(join(dir, "Bluey (2018)"), { recursive: true });

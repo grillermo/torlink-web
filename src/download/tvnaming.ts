@@ -13,6 +13,8 @@ import path from "node:path";
 // the same way, before it ever reaches the library.
 const seasonEpisodeRe = /\bs\d{1,2}[ ._-]?e\d{1,3}\b/i;
 const crossEpisodeRe = /\b\d{1,2}x\d{2,3}\b/i;
+const seasonEpisodeSeasonCaptureRe = /\bs(\d{1,2})[ ._-]?e\d{1,3}\b/i;
+const crossEpisodeSeasonCaptureRe = /\b(\d{1,2})x\d{2,3}\b/i;
 const seasonSuffixRe = /[\s._-]+(?:season|temporada|series)[\s._-]*\d{1,2}$/i;
 const junkRe = /\b(480p|576p|720p|1080p|2160p|4k|uhd|x264|x265|h\.?264|h\.?265|hevc|web-?dl|web-?rip|bluray|blu-ray|brrip|bdrip|hdtv|dvdrip|hdrip|aac|ac3|dts|10bit|proper|repack|remux|amzn|dsnp|atvp|hmax|hdr10|hdr|dv)\b/i;
 const bracketRe = /\[[^\]]*\]/g;
@@ -81,6 +83,37 @@ export function renamedFilePaths(
   return relativeFilePaths.map((f) => cleanName + f.slice(topName.length));
 }
 
+// A loose download's season, read off the same embedded episode code looksLikeTvDownload and
+// cleanShowName use. Null when there is no code to read one from (a season-suffix-only match,
+// never seen on a single episode file, has no episode number to anchor a season either).
+function extractSeason(name: string): number | null {
+  const m = seasonEpisodeSeasonCaptureRe.exec(name) ?? crossEpisodeSeasonCaptureRe.exec(name);
+  return m ? Number(m[1]) : null;
+}
+
+export interface LooseEpisodeMovePlan {
+  fileName: string;
+  showName: string;
+  season: number;
+}
+
+// Whether a finished download that is a single file with no wrapping folder is a TV episode
+// that needs moving into its show's "Show/Season N" folder (see moveLooseEpisode), and where.
+// Null leaves it alone: more than one loose file, a path that still has a folder of its own
+// (handled by planTvRename instead), no TV signal, or no episode code to read a season from.
+export function planLooseEpisodeMove(relativeFilePaths: readonly string[]): LooseEpisodeMovePlan | null {
+  if (relativeFilePaths.length !== 1) return null;
+  const fileName = relativeFilePaths[0]!;
+  if (fileName.includes("/")) return null;
+  const base = fileName.slice(0, fileName.length - path.extname(fileName).length);
+  if (!looksLikeTvDownload(base)) return null;
+  const season = extractSeason(base);
+  if (season === null) return null;
+  const showName = cleanShowName(base);
+  if (!showName) return null;
+  return { fileName, showName, season };
+}
+
 function uniquePath(p: string): string {
   const ext = path.extname(p);
   const base = p.slice(0, p.length - ext.length);
@@ -119,4 +152,29 @@ export async function renameTvFolder(baseDir: string, topName: string, cleanName
   const to = path.join(baseDir, cleanName);
   if (existsSync(to)) await moveMerge(from, to);
   else await fs.rename(from, to);
+}
+
+// A show folder's own name for comparison, ignoring a trailing "(Year)" media-server (or an
+// earlier straightening of a different season) may have added, and case.
+function normalizeShowFolderName(name: string): string {
+  return name.replace(/\s*\(\d{4}\)\s*$/, "").trim().toLowerCase();
+}
+
+// Moves a finished download's loose episode file (no wrapping folder of its own) into its
+// show's "Show/Season N" folder, the layout media-server's library expects — merging into an
+// existing show folder (matched by name, ignoring a year suffix) instead of making a second,
+// differently-named one, and never clobbering a same-named file already there. Returns the
+// file's new path, relative to baseDir.
+export async function moveLooseEpisode(baseDir: string, plan: LooseEpisodeMovePlan): Promise<string> {
+  const entries = await fs.readdir(baseDir, { withFileTypes: true });
+  const target = normalizeShowFolderName(plan.showName);
+  const existing = entries.find((e) => e.isDirectory() && normalizeShowFolderName(e.name) === target);
+  const showDirName = existing ? existing.name : plan.showName;
+  const seasonDirName = `Season ${plan.season}`;
+  const destDir = path.join(baseDir, showDirName, seasonDirName);
+  await fs.mkdir(destDir, { recursive: true });
+  let destPath = path.join(destDir, plan.fileName);
+  if (existsSync(destPath)) destPath = uniquePath(destPath);
+  await fs.rename(path.join(baseDir, plan.fileName), destPath);
+  return [showDirName, seasonDirName, path.basename(destPath)].join("/");
 }

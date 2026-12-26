@@ -14,7 +14,7 @@ import {
 import { saveHistory, saveHistorySync, type HistoryItem } from "./history";
 import { resolveDownloadPaths } from "./paths";
 import { convertToMp4, findTools, isConvertibleVideo, isMp4, killConversions, mp4PathFor, needsFix, serially } from "./convert";
-import { planTvRename, renamedFilePaths, renameTvFolder } from "./tvnaming";
+import { moveLooseEpisode, planLooseEpisodeMove, planTvRename, renamedFilePaths, renameTvFolder } from "./tvnaming";
 import path from "node:path";
 import { disarmBootMarker } from "./bootguard";
 import { trackersOf } from "../sources/magnet";
@@ -236,22 +236,37 @@ export class DownloadQueue extends EventEmitter {
     };
   }
 
-  // Straightens a TV download's top-level folder name (see tvnaming.ts) before anything
-  // else runs, so a renamed-away-from-junk show is what conversion and history both see.
-  // The rename changes the folder a currently-seeding torrent's files live under, which
-  // breaks webtorrent's view of them, so the caller must stop seeding once this returns
-  // true — same as a conversion that rewrites files in place.
+  // Straightens a TV download's naming (see tvnaming.ts) before anything else runs, so a
+  // renamed-away-from-junk show is what conversion and history both see: a messy top-level
+  // folder gets renamed, and a loose episode with no wrapping folder gets moved into its
+  // show's "Show/Season N" folder. Either one changes the path a currently-seeding torrent's
+  // files live under, which breaks webtorrent's view of them, so the caller must stop seeding
+  // once this returns true — same as a conversion that rewrites files in place.
   private async fixTvNaming(it: QueueItem): Promise<boolean> {
     const plan = planTvRename(it.relativeFilePaths ?? []);
-    if (!plan) return false;
+    if (plan) {
+      try {
+        await renameTvFolder(it.dir, plan.topName, plan.cleanName);
+      } catch (e) {
+        console.error(`torlink: renaming ${plan.topName} to ${plan.cleanName} failed: ${e instanceof Error ? e.message : e}`);
+        return false;
+      }
+      it.name = plan.cleanName;
+      it.relativeFilePaths = renamedFilePaths(it.relativeFilePaths ?? [], plan.topName, plan.cleanName);
+      void this.persist();
+      return true;
+    }
+    const loose = planLooseEpisodeMove(it.relativeFilePaths ?? []);
+    if (!loose) return false;
+    let newPath: string;
     try {
-      await renameTvFolder(it.dir, plan.topName, plan.cleanName);
+      newPath = await moveLooseEpisode(it.dir, loose);
     } catch (e) {
-      console.error(`torlink: renaming ${plan.topName} to ${plan.cleanName} failed: ${e instanceof Error ? e.message : e}`);
+      console.error(`torlink: moving ${loose.fileName} into ${loose.showName} failed: ${e instanceof Error ? e.message : e}`);
       return false;
     }
-    it.name = plan.cleanName;
-    it.relativeFilePaths = renamedFilePaths(it.relativeFilePaths ?? [], plan.topName, plan.cleanName);
+    it.name = loose.showName;
+    it.relativeFilePaths = [newPath];
     void this.persist();
     return true;
   }
