@@ -29,11 +29,45 @@ export interface AddHandlers {
   // the torrent is ready to trade. On a large seed that check runs for minutes.
   onReady?: () => void;
   onDone?: () => void;
+  // The torrent is whole, and this is when each of its files was last modified
+  // (fileTimes). Handed back on a later add, the times spare it the check.
+  onVerified?: (times: number[]) => void;
   onError?: (message: string) => void;
 }
 
 export function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+// Modified times can stand in for a check only when every file has one:
+// webtorrent reads a missing file's time as undefined, and would take a gap in
+// the list for that file's match.
+const allTimes = (times: unknown): times is number[] =>
+  Array.isArray(times) && times.length > 0 && Array.from(times).every(Number.isFinite);
+
+// When each of a torrent's files was last modified, in webtorrent's own order
+// and by its own reckoning, since webtorrent is what compares them on the next
+// start (its fileModtimes option). Null unless every file is there.
+export function fileTimes(torrent: Torrent): Promise<number[] | null> {
+  return new Promise((resolve) => {
+    try {
+      torrent.getFileModtimes((err, times) =>
+        resolve(!err && times.length === torrent.files.length && allTimes(times) ? times : null),
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+// A pending add(), waiting its turn to be checked against the disk (see
+// `checking` on TorrentEngine).
+interface PendingAdd {
+  source: string;
+  dir: string;
+  handlers: AddHandlers;
+  announce?: string[];
+  whole?: number[];
 }
 
 export class TorrentEngine {
@@ -43,6 +77,14 @@ export class TorrentEngine {
   // creation and, once it exists, live via throttleDownload/throttleUpload.
   private downloadLimit = -1;
   private uploadLimit = -1;
+  // A seed is checked against the disk as it attaches, and that hashing runs
+  // on this thread, the window's own. So one seed is checked at a time:
+  // `checking` has the turn and `waiting` holds the rest in order (with the
+  // add() args they'll attach with), which keeps a key press a couple of
+  // pieces away however many seeds start together.
+  private waiting: string[] = [];
+  private pending = new Map<string, PendingAdd>();
+  private checking: string | null = null;
 
   private ensureClient(): WebTorrent {
     if (!this.client) {
@@ -97,19 +139,67 @@ export class TorrentEngine {
     return { download: this.downloadLimit, upload: this.uploadLimit };
   }
 
+  // The seed whose turn it was is through its check, or gone: the next one
+  // waiting starts. There is no synchronous caller left to catch a client that
+  // will not construct here, so that failure is routed through onError like
+  // any other, instead of thrown (unlike add()'s own, immediate attempt).
+  private checked(id: string): void {
+    if (this.checking !== id) return;
+    this.checking = null;
+    while (this.checking === null) {
+      const next = this.waiting.shift();
+      if (next === undefined) return;
+      const pending = this.pending.get(next);
+      this.pending.delete(next);
+      if (!pending) continue;
+      let client: WebTorrent;
+      try {
+        client = this.ensureClient();
+      } catch (e) {
+        pending.handlers.onError?.(message(e));
+        continue;
+      }
+      this.attach(next, pending, client);
+    }
+  }
+
   // `source` is a magnet URI, an infoHash, or a path to a .torrent file. Seeding
   // an existing file passes the stored .torrent path so webtorrent can verify it
   // locally instead of re-fetching metadata from the swarm.
   // `announce` supplements whatever trackers are already in the source URI;
-  // webtorrent dedupes internally.
+  // webtorrent dedupes internally. `whole` is a seed's files' last-modified
+  // times as of the last check it passed (from a previous onVerified); while
+  // they still hold, webtorrent trusts the files on disk instead of hashing
+  // them all. Seeds that have one wait their turn so their checks (which run
+  // on this thread) never stack up; a plain download attaches at once.
   add(
     id: string,
     source: string,
     dir: string,
     handlers: AddHandlers,
     announce?: string[],
+    whole?: number[],
   ): void {
+    const pending: PendingAdd = {
+      source,
+      dir,
+      handlers,
+      ...(announce && announce.length > 0 ? { announce } : {}),
+      ...(whole && allTimes(whole) ? { whole } : {}),
+    };
+    if (pending.whole && this.checking !== null && this.checking !== id) {
+      this.pending.set(id, pending);
+      if (!this.waiting.includes(id)) this.waiting.push(id);
+      return;
+    }
+    // Unguarded, as before: a client that will not construct throws here, on
+    // the caller's stack, and the queue fails that one item and moves on.
     const client = this.ensureClient();
+    this.attach(id, pending, client);
+  }
+
+  private attach(id: string, pending: PendingAdd, client: WebTorrent): void {
+    const { source, dir, handlers, announce, whole } = pending;
     const existing = this.torrents.get(id);
     if (existing) {
       this.torrents.delete(id);
@@ -118,15 +208,25 @@ export class TorrentEngine {
       } catch {}
     }
 
-    const opts = announce && announce.length > 0 ? { path: dir, announce } : { path: dir };
+    const opts = {
+      path: dir,
+      ...(announce && announce.length > 0 ? { announce } : {}),
+      ...(whole?.length ? { fileModtimes: whole } : {}),
+    };
     let torrent: Torrent;
     try {
       torrent = client.add(source, opts);
     } catch (e) {
       handlers.onError?.(message(e));
+      this.checked(id);
       return;
     }
     this.torrents.set(id, torrent);
+    // Only a start from the stored .torrent holds the turn. From a magnet
+    // there is nothing to check until the swarm sends the metadata, which may
+    // be never, and every seed behind it would wait as long.
+    if (whole && !/^magnet:/i.test(source)) this.checking = id;
+    else this.checked(id);
 
     torrent.on("metadata", () => {
       handlers.onMetadata?.({
@@ -139,15 +239,24 @@ export class TorrentEngine {
     });
     torrent.on("ready", () => {
       handlers.onReady?.();
+      if (this.torrents.get(id) === torrent) this.checked(id);
     });
     torrent.on("done", () => {
       // A finished torrent is a complete, verified torrent: keep it alive so it
       // can seed. The queue owns its lifetime from here (remove/destroy).
       handlers.onDone?.();
+      // And a seed to this engine from here on, whatever it was added as.
+      void fileTimes(torrent).then((times) => {
+        if (!times || this.torrents.get(id) !== torrent) return;
+        handlers.onVerified?.(times);
+      });
     });
     torrent.on("error", (err: unknown) => {
       handlers.onError?.(message(err));
-      this.torrents.delete(id);
+      if (this.torrents.get(id) === torrent) {
+        this.torrents.delete(id);
+        this.checked(id);
+      }
       try {
         torrent.destroy();
       } catch {}
@@ -211,10 +320,16 @@ export class TorrentEngine {
         t.destroy();
       } catch {}
     }
+    this.pending.delete(id);
+    this.waiting = this.waiting.filter((waiting) => waiting !== id);
+    this.checked(id);
   }
 
   destroy(): void {
     this.torrents.clear();
+    this.waiting = [];
+    this.pending.clear();
+    this.checking = null;
     // Never block shutdown on webtorrent's async teardown: hand off the client
     // destroy to a later tick and let the OS reclaim sockets if we exit first.
     const client = this.client;

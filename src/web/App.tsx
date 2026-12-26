@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useLocation, useNavigate } from "react-router";
 import type { HistoryItem } from "../download/history";
 import type { QueueItem } from "../download/types";
-import { parseMagnet } from "../sources/magnet";
+import { parseInput, parseMagnet } from "../sources/magnet";
 import { cleanText, truncate } from "../util/format";
 import { footerHints } from "./keymap";
 import { post, type ActionResponse } from "./api";
@@ -266,7 +266,7 @@ export function App({ children }: { children?: ReactNode } = {}) {
   const submitQuery = useCallback((raw: string) => {
     const nextQuery = raw.trim();
     if (nextQuery) {
-      const magnet = parseMagnet(nextQuery);
+      const magnet = parseInput(nextQuery);
       if (magnet) {
         startDownload({ id: magnet.infoHash, name: magnet.name, magnet: magnet.magnet });
         return;

@@ -18,6 +18,11 @@ export interface HistoryItem {
   rootPath?: string;
   filePaths?: string[];
   completedAt: number;
+  // When each of its files was last modified, as of the last time webtorrent
+  // checked them whole against the torrent's pieces (the engine's onVerified).
+  // Handed back to engine.add() on a later seed so it can skip that check
+  // while the files still match; absent or stale, the full check runs again.
+  fileTimes?: number[];
 }
 
 const write = serializeWrites();

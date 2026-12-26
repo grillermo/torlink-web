@@ -195,6 +195,17 @@ export class DownloadQueue extends EventEmitter {
         // A restored seed's on-disk check just finished: start its grace clock.
         if (this.seedStartedAt.get(id) === null) this.seedStartedAt.set(id, Date.now());
       },
+      onVerified: (times) => {
+        // The torrent is whole on disk as of now: keep its files' modified
+        // times with its history entry, so the next time this seed starts,
+        // engine.add() can hand them back and skip the check while they still
+        // match. No-op while the entry doesn't exist yet (e.g. a conversion
+        // still has to run before this one is recorded).
+        const h = this.history.find((x) => x.id === id);
+        if (!h) return;
+        h.fileTimes = times;
+        void saveHistory(this.history).catch(() => {});
+      },
       onDone: () => {
         const it = this.items.get(id);
         if (it) {
@@ -554,7 +565,7 @@ export class DownloadQueue extends EventEmitter {
     // file immediately, no swarm needed); fall back to the magnet otherwise.
     const source = torrentMetaExists(h.id) ? torrentMetaPath(h.id) : h.magnet;
     try {
-      this.engine.add(h.id, source, h.dir, this.engineHandlers(h.id), this.trackers);
+      this.engine.add(h.id, source, h.dir, this.engineHandlers(h.id), this.trackers, h.fileTimes);
     } catch {
       // Same narrow case as startEngine: only a client that won't construct
       // lands here. Leave the seed paused so it stays visible and resumable.

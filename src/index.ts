@@ -5,7 +5,7 @@ import { loadEnvironment, publicBaseUrl } from "./config/env";
 import { Core } from "./server/core";
 import { createTorlinkServer } from "./server/http";
 import { openBrowser } from "./server/open";
-import { parseMagnet } from "./sources/magnet";
+import { parseInput } from "./sources/magnet";
 import { magnetFromTorrentFile } from "./sources/torrentFile";
 import { containUnhandledRejections, logCrash } from "./util/crashlog";
 import { VERSION } from "./version";
@@ -50,7 +50,7 @@ async function start(command: Extract<CliCommand, { kind: "run" }>): Promise<voi
   if (lifecycle.stopping) return;
 
   const launch = command.initialMagnet
-    ? parseMagnet(command.initialMagnet)
+    ? parseInput(command.initialMagnet)
     : command.initialTorrent
       ? await magnetFromTorrentFile(command.initialTorrent)
       : null;

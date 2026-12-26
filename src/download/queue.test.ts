@@ -20,6 +20,7 @@ const engine = vi.hoisted(() => ({
   handlers: undefined as AddHandlers | undefined,
   adds: [] as Array<{ id: string; source: string; dir: string }>,
   announces: [] as Array<string[] | undefined>,
+  wholes: [] as Array<number[] | undefined>,
 }));
 
 vi.mock("./engine", () => ({
@@ -31,10 +32,12 @@ vi.mock("./engine", () => ({
       dir: string,
       handlers: AddHandlers,
       announce?: string[],
+      whole?: number[],
     ): void {
       engine.handlers = handlers;
       engine.adds.push({ id, source, dir });
       engine.announces.push(announce);
+      engine.wholes.push(whole);
     }
 
     setLimits(): void {}
@@ -384,6 +387,33 @@ describe("DownloadQueue engine source", () => {
       source: "magnet:?xt=urn:btih:bare",
       dir: "/downloads",
     });
+    q.suspend();
+  });
+});
+
+describe("DownloadQueue unchanged-file recheck skip", () => {
+  it("hands a seed's stored fileTimes to the engine on startSeeding", () => {
+    engine.wholes.length = 0;
+    const q = new DownloadQueue();
+    q.startSeeding(h({ id: "verified", fileTimes: [111, 222] }));
+    expect(engine.wholes.at(-1)).toEqual([111, 222]);
+    q.suspend();
+  });
+
+  it("asks for a fresh check when no fileTimes are on record", () => {
+    engine.wholes.length = 0;
+    const q = new DownloadQueue();
+    q.startSeeding(h({ id: "unverified" }));
+    expect(engine.wholes.at(-1)).toBeUndefined();
+    q.suspend();
+  });
+
+  it("keeps a verified seed's file times with its history entry", () => {
+    const q = new DownloadQueue();
+    q.restoreHistory([h({ id: "verified" })]);
+    q.startSeeding(q.getHistory()[0]!);
+    engine.handlers?.onVerified?.([333, 444]);
+    expect(q.getHistory().find((item) => item.id === "verified")?.fileTimes).toEqual([333, 444]);
     q.suspend();
   });
 });
