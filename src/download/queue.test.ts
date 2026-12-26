@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, it, expect, vi } from "vitest";
@@ -192,6 +192,61 @@ describe("DownloadQueue mp4 conversion", () => {
     await vi.waitFor(() => expect(q.getHistory()[0]?.id).toBe("show2"));
     expect(q.getHistory()[0]?.filePaths?.[0]).toBe("/downloads/Show/E01.mkv");
     expect(q.getSeed("show2")?.status).toBe("seeding");
+    q.suspend();
+  });
+});
+
+describe("DownloadQueue TV naming fix", () => {
+  it("cleans a scene-release folder name on disk, updates history, and stops seeding", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "torlink-tvname-"));
+    const top = "www.SceneTime.com - Puffin.Rock.S01E01.1080p.WEB.x264-MEMENTO";
+    mkdirSync(join(dir, top), { recursive: true });
+    writeFileSync(join(dir, top, "puffin.rock.s01e01.1080p.web.x264-memento.nfo"), "x");
+
+    const q = new DownloadQueue();
+    q.add({ id: "pr1", name: top, magnet: "magnet:?xt=urn:btih:pr1" }, dir);
+    engine.handlers?.onMetadata?.({
+      name: top,
+      total: 10,
+      files: 1,
+      filePaths: [`${top}/puffin.rock.s01e01.1080p.web.x264-memento.nfo`],
+    });
+    engine.handlers?.onDone?.();
+
+    await vi.waitFor(() => expect(q.getHistory()[0]?.id).toBe("pr1"));
+    expect(existsSync(join(dir, "Puffin Rock"))).toBe(true);
+    expect(existsSync(join(dir, top))).toBe(false);
+    expect(q.getHistory()[0]?.name).toBe("Puffin Rock");
+    expect(q.getHistory()[0]?.filePaths).toEqual([
+      join(dir, "Puffin Rock", "puffin.rock.s01e01.1080p.web.x264-memento.nfo"),
+    ]);
+    // Renamed away from the folder the torrent declared, so it can no longer verify and seed it.
+    expect(q.getSeed("pr1")).toBeUndefined();
+
+    rmSync(dir, { recursive: true, force: true });
+    q.suspend();
+  });
+
+  it("leaves an already-clean show folder alone and keeps seeding", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "torlink-tvname-clean-"));
+    mkdirSync(join(dir, "Bluey (2018)"), { recursive: true });
+    writeFileSync(join(dir, "Bluey (2018)", "info.nfo"), "x");
+
+    const q = new DownloadQueue();
+    q.add({ id: "bl1", name: "Bluey (2018)", magnet: "magnet:?xt=urn:btih:bl1" }, dir);
+    engine.handlers?.onMetadata?.({
+      name: "Bluey (2018)",
+      total: 10,
+      files: 1,
+      filePaths: ["Bluey (2018)/info.nfo"],
+    });
+    engine.handlers?.onDone?.();
+
+    await vi.waitFor(() => expect(q.getHistory()[0]?.id).toBe("bl1"));
+    expect(existsSync(join(dir, "Bluey (2018)"))).toBe(true);
+    expect(q.getSeed("bl1")?.status).toBe("seeding");
+
+    rmSync(dir, { recursive: true, force: true });
     q.suspend();
   });
 });

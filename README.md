@@ -33,6 +33,8 @@ Downloads run in the background while you keep searching, so you can queue up as
 
 Finished videos are made to play everywhere, including a budget smart TV's browser: anything other than an `.mp4` (`.mkv`, `.avi`, …), and any `.mp4` whose video isn't 8-bit H.264 up to 1080p or whose audio isn't AAC, is converted with ffmpeg, if it's installed, and the original is deleted. Streams that already play are copied as is, so most conversions take seconds; HEVC, AV1, 10-bit and 4K video is re-encoded on the Mac's hardware encoder (about 10× real time for 1080p), and HDR is tone-mapped. Text subtitles, chapters and tags are kept, and each result is checked against its original before the original goes. A converted download no longer seeds, since its original files are gone. To convert a library you already have the same way (keeping every audio language), run `npx tsx scripts/convert-library.ts --dry-run <folder>`, then again without `--dry-run`.
 
+A finished TV show also gets its folder name straightened out: a scene release's junk (a site prefix, resolution and codec tags, a stray `S01E01` code) or a trailing "Season 1" left on the show's own folder stops a media server from matching it to the right show, so it's stripped down to the show's name alone before the download is done. Like a conversion, this stops the torrent seeding under its original name.
+
 ## What it searches
 
 A short, hand-picked list of trusted sources:

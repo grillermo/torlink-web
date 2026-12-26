@@ -14,6 +14,7 @@ import {
 import { saveHistory, saveHistorySync, type HistoryItem } from "./history";
 import { resolveDownloadPaths } from "./paths";
 import { convertToMp4, findTools, isConvertibleVideo, isMp4, killConversions, mp4PathFor, needsFix, serially } from "./convert";
+import { planTvRename, renamedFilePaths, renameTvFolder } from "./tvnaming";
 import path from "node:path";
 import { disarmBootMarker } from "./bootguard";
 import { trackersOf } from "../sources/magnet";
@@ -235,31 +236,52 @@ export class DownloadQueue extends EventEmitter {
     };
   }
 
+  // Straightens a TV download's top-level folder name (see tvnaming.ts) before anything
+  // else runs, so a renamed-away-from-junk show is what conversion and history both see.
+  // The rename changes the folder a currently-seeding torrent's files live under, which
+  // breaks webtorrent's view of them, so the caller must stop seeding once this returns
+  // true — same as a conversion that rewrites files in place.
+  private async fixTvNaming(it: QueueItem): Promise<boolean> {
+    const plan = planTvRename(it.relativeFilePaths ?? []);
+    if (!plan) return false;
+    try {
+      await renameTvFolder(it.dir, plan.topName, plan.cleanName);
+    } catch (e) {
+      console.error(`torlink: renaming ${plan.topName} to ${plan.cleanName} failed: ${e instanceof Error ? e.message : e}`);
+      return false;
+    }
+    it.name = plan.cleanName;
+    it.relativeFilePaths = renamedFilePaths(it.relativeFilePaths ?? [], plan.topName, plan.cleanName);
+    void this.persist();
+    return true;
+  }
+
   // A finished download holding videos that aren't TV- and Infuse-ready .mp4 gets them converted first
   // (non-.mp4 originals deleted, .mp4 files rewritten in place); anything else, or no ffmpeg on this machine, completes now.
   private async finish(it: QueueItem): Promise<void> {
+    const renamed = await this.fixTvNaming(it);
     const files = it.relativeFilePaths ?? [];
     const hasVideo = files.some((f) => isConvertibleVideo(f) || isMp4(f));
     const tools = hasVideo ? await findTools() : null;
     if (!tools) {
       if (hasVideo) console.error(`torlink: ffmpeg not found, leaving ${it.name} unconverted`);
-      this.complete(it);
+      this.complete(it, renamed ? "none" : "live");
       return;
     }
     const checks = await Promise.all(files.map((f) => needsFix(tools, path.resolve(it.dir, f))));
     if (!checks.some(Boolean)) {
-      this.complete(it);
+      this.complete(it, renamed ? "none" : "live");
       return;
     }
-    await this.convert(it);
+    await this.convert(it, renamed);
   }
 
   // Convert every non-.mp4 video in the download to .mp4, replacing the original. The
   // torrent stops first: once its files are rewritten it can no longer seed them.
-  private async convert(it: QueueItem): Promise<void> {
+  private async convert(it: QueueItem, renamed = false): Promise<void> {
     const tools = await findTools();
     if (!tools) {
-      this.complete(it);
+      this.complete(it, renamed ? "none" : "live");
       return;
     }
     it.status = "converting";
@@ -295,9 +317,9 @@ export class DownloadQueue extends EventEmitter {
     }
     if (this.items.get(it.id) !== it) return; // cancelled meanwhile
     it.progress = 100;
-    // Nothing changed on disk (every conversion failed): the torrent's files are intact,
-    // so it can still seed them.
-    this.complete(it, converted === 0 ? "restart" : "none");
+    // Nothing changed on disk (every conversion failed) and no rename happened either: the
+    // torrent's files are exactly as it declared them, so it can still seed them.
+    this.complete(it, converted === 0 && !renamed ? "restart" : "none");
   }
 
   // `seed`: "live" adopts the running torrent as a seed, "restart" re-adds it to seed
