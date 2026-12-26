@@ -29,11 +29,15 @@ declare module "webtorrent" {
     resume(): void;
     addPeer(peer: string): boolean;
     destroy(cb?: (err?: Error) => void): void;
+    getFileModtimes(cb: (err: Error | null, times: number[]) => void): void;
   }
 
   interface TorrentOptions {
     path?: string;
     announce?: string[];
+    // When every entry matches the file's current mtime, webtorrent trusts the
+    // files as whole and skips hashing them against the torrent's pieces.
+    fileModtimes?: number[];
   }
 
   interface WebTorrentOptions {

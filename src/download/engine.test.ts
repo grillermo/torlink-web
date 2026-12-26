@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TorrentEngine } from "./engine";
 
 type FakeTorrent = EventEmitter & {
@@ -8,6 +8,7 @@ type FakeTorrent = EventEmitter & {
   files: { path: string }[];
   torrentFile?: Uint8Array;
   destroy: ReturnType<typeof vi.fn>;
+  getFileModtimes: ReturnType<typeof vi.fn>;
 };
 
 type FakeClient = EventEmitter & {
@@ -20,6 +21,9 @@ type FakeClient = EventEmitter & {
 const webTorrent = vi.hoisted(() => ({
   client: undefined as FakeClient | undefined,
   torrent: undefined as FakeTorrent | undefined,
+  // Every add() call in test order, so the serial check queue can be observed:
+  // a torrent waiting its turn never reaches this list.
+  addCalls: [] as { source: string; opts: Record<string, unknown>; torrent: FakeTorrent }[],
 }));
 
 vi.mock("webtorrent", async () => {
@@ -36,8 +40,8 @@ vi.mock("webtorrent", async () => {
       webTorrent.client = this;
     }
 
-    add() {
-      webTorrent.torrent = Object.assign(new EventEmitter(), {
+    add(source: string, opts: Record<string, unknown> = {}) {
+      const torrent = Object.assign(new EventEmitter(), {
         name: "Movie",
         length: 123,
         files: [
@@ -45,12 +49,19 @@ vi.mock("webtorrent", async () => {
           { path: "Movie/Subtitles/en.srt" },
         ],
         destroy: vi.fn(),
+        getFileModtimes: vi.fn((cb: (err: Error | null, times: number[]) => void) => cb(null, [111, 222])),
       });
-      return webTorrent.torrent;
+      webTorrent.torrent = torrent;
+      webTorrent.addCalls.push({ source, opts, torrent });
+      return torrent;
     }
   }
 
   return { default: FakeWebTorrent };
+});
+
+beforeEach(() => {
+  webTorrent.addCalls = [];
 });
 
 describe("TorrentEngine throttle limits", () => {
@@ -126,6 +137,53 @@ describe("TorrentEngine ready handler", () => {
     expect(onReady).not.toHaveBeenCalled();
     torrent?.emit("ready");
     expect(onReady).toHaveBeenCalledTimes(1);
+    engine.destroy();
+  });
+});
+
+describe("TorrentEngine unchanged-file recheck skip", () => {
+  it("hands a seed's whole times to webtorrent as fileModtimes", () => {
+    const engine = new TorrentEngine();
+    engine.add("seed-a", "/torrents/a.torrent", "/downloads", {}, undefined, [111, 222]);
+    expect(webTorrent.addCalls[0]?.opts.fileModtimes).toEqual([111, 222]);
+    engine.destroy();
+  });
+
+  it("does not pass fileModtimes without a prior verified check", () => {
+    const engine = new TorrentEngine();
+    engine.add("seed-a", "/torrents/a.torrent", "/downloads", {});
+    expect(webTorrent.addCalls[0]?.opts.fileModtimes).toBeUndefined();
+    engine.destroy();
+  });
+
+  it("checks one seed with whole times at a time; the next attaches once the first is ready", () => {
+    const engine = new TorrentEngine();
+    engine.add("seed-a", "/torrents/a.torrent", "/downloads", {}, undefined, [1]);
+    engine.add("seed-b", "/torrents/b.torrent", "/downloads", {}, undefined, [2]);
+    // seed-b waits: its check would stack onto seed-a's, both hashing on this thread.
+    expect(webTorrent.addCalls).toHaveLength(1);
+
+    webTorrent.addCalls[0]!.torrent.emit("ready");
+    expect(webTorrent.addCalls).toHaveLength(2);
+    expect(webTorrent.addCalls[1]?.source).toBe("/torrents/b.torrent");
+    engine.destroy();
+  });
+
+  it("does not make a magnet-sourced seed hold the turn (nothing to check yet)", () => {
+    const engine = new TorrentEngine();
+    engine.add("seed-a", "magnet:?xt=urn:btih:a", "/downloads", {}, undefined, [1]);
+    // Nothing waited on seed-a, so seed-b attaches immediately too.
+    engine.add("seed-b", "/torrents/b.torrent", "/downloads", {}, undefined, [2]);
+    expect(webTorrent.addCalls).toHaveLength(2);
+    engine.destroy();
+  });
+
+  it("calls onVerified with the file times once the torrent reports done", async () => {
+    const engine = new TorrentEngine();
+    const onVerified = vi.fn();
+    engine.add("seed-a", "/torrents/a.torrent", "/downloads", { onVerified });
+    webTorrent.addCalls[0]!.torrent.emit("done");
+    await vi.waitFor(() => expect(onVerified).toHaveBeenCalledWith([111, 222]));
     engine.destroy();
   });
 });
