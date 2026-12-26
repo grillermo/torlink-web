@@ -143,7 +143,7 @@ every fork commit names its upstream source.
 | `0cb8ca23` | 2026-08-28 | fix: keep an unreadable feed date out of the sort comparator (#174) | `9fca1c3` | stripControl tests from the skipped 87880d25 left out |
 | `476782e4` | 2026-08-28 | fix: make EZTV answer a search instead of returning nothing (#177) | `4b06379` |  |
 | `f178b42a` | 2026-08-28 | fix: stop the search cache growing without a ceiling (#179) | `f5451b4` |  |
-| `2ede3e4e` | 2026-08-28 | fix: merge duplicate rows instead of dropping the losers' trackers (#175) | `773c448` | Dedupe moved to `src/web/dedupe.ts`; bare-infohash `parseInput` (bf2daceb) not taken |
+| `2ede3e4e` | 2026-08-28 | fix: merge duplicate rows instead of dropping the losers' trackers (#175) | `773c448` | Dedupe moved to `src/web/dedupe.ts`; bare-infohash `parseInput` (bf2daceb) not taken at the time, later imported, see its own row |
 | `833dadb0` | 2026-08-28 | feat: add TORLINK_NO_WEBRTC to turn the WebRTC stack off per machine (#178) | `5981f0b` |  |
 | `f187dd65` | 2026-08-29 | fix(sources): normalize base32 infohashes in 1337x scraper (#181) | `b8e50f7` | Superseded by c9f0ab0e |
 | `918d3f6c` | 2026-08-29 | fix: seed shutdown, the serve body cap, and trackers on resume | `9a12543` | Partial: only trackers on resume (`trackersOf` passed as announce) |
@@ -156,6 +156,10 @@ every fork commit names its upstream source.
 | `c9f0ab0e` | 2026-11-04 | fix(search): drop 1337x, now behind a browser challenge on every mirror (#211) | `14ef5b1` | Web source tags and `.source-1337x` lose their 1337x cases |
 | `394b0b66` | 2026-11-06 | fix: pin plaintext peers and harden the bound daemon, bump to 1.11.0 | `4eec87c` | Partial: only the `secure: 0` plaintext-peer pin |
 | `ae64054a` | 2026-11-08 | fix: release discarded HTTP response bodies (#212) | `106553e` | Plus `0d9d419`: typed the test table for the fork's typecheck |
+| `bf2daceb` | 2026-07-02 | feat: accept a bare infohash (#32) | `c3aa887` | TUI parts dropped; wired into `src/index.ts`'s CLI launch and `src/web/App.tsx`'s search-bar submit instead |
+| `ac69f7d6` | 2026-12-04 | perf: seeds with unchanged files skip the check; the rest check in turn | `8849190` | Rebuilt on the fork's own simpler `engine.ts` (no Registration/attach/rebuild from upstream's network-binding feature, which the fork doesn't carry); verified file times live on `HistoryItem.fileTimes` |
+| `0783279a` | 2026-12-23 | fix(rss): normalize the info hash and never store a NaN date (#245) | `5d0d1b7` |  |
+| `6826f82a` | 2026-12-23 | fix(ui): strip C1 controls in cleanText (#243) | `cc73482` | `stripControl()` not taken (see `87880d25` below); only the shared `cleanText()` hardening |
 
 ## Upstream commits left out
 
@@ -166,6 +170,20 @@ Revisit an entry when the conflict may be gone.
 | Upstream | Date | Upstream subject | Conflicts with | Why it is left out | Decided |
 |---|---|---|---|---|---|
 | `6e4c36ed` | 2026-07-09 | fix: coalesce streaming search updates so input bursts aren't dropped (#80) | Ink TUI | Throttles Ink re-renders so they don't block stdin; the web search hook has no such input path | 2026-12-03 |
+| `87880d25` | 2026-07-05 | fix(ui): sanitize terminal escape sequences in result detail view (#44) | Ink TUI | Adds `stripControl()` for the Ink detail pane's raw magnet/infoHash display. The fork has no terminal to protect (React escapes text) and no raw terminal writes of those fields exist. Already skipped when `0cb8ca23` was imported ("stripControl tests from the skipped 87880d25 left out"); recorded here | 2026-12-26 |
+| `618c78dd` | 2026-07-17 | feat(queue): cap concurrent downloads via TORLINK_MAX_DOWNLOADS (#102) | — | User declined: no concurrency cap wanted | 2026-12-26 |
+| `215bf931` | 2026-07-17 | fix(queue): promote persisted queued items without a cap and render queued rows distinctly | `618c78dd` | Fixes a bug in the download-cap feature (`618c78dd`), declined alongside it | 2026-12-26 |
+| `cbe07d6e` | 2026-11-04 | feat: bind peer traffic to one interface, with fixed ports and a /network API (#210) | headless daemon (`/network` API) | User declined: niche (multi-NIC binding), and its API lives in upstream's own headless daemon, which the fork doesn't carry | 2026-12-26 |
+| `0eef299d` | 2026-09-14 | feat: generate playlists for torrent media folders (#192) | headless daemon, Ink `App.tsx` | User declined | 2026-12-26 |
+| `ab9570a8` | 2026-12-04 | feat: search your own indexers from the config file | — | User declined: custom/self-hosted RSS/Atom indexers not wanted right now; this was the biggest item offered | 2026-12-26 |
+| `d8723f82` | 2026-12-04 | fix: private torrents keep to their trackers; a failed indexer says why | `ab9570a8` | Fixes and hardens the custom-indexers feature (`ab9570a8`), declined alongside it | 2026-12-26 |
+| `a7017555` | 2026-07-31 | feat: export a search result as .torrent without downloading it (#125) | — | User declined | 2026-12-26 |
+| `c63187ec` | 2026-07-06 | feat: export torrent files (#62) | `a7017555` | Earlier export-to-.torrent feature; declined alongside `a7017555` | 2026-12-26 |
+| `fa770d2c` | 2026-10-15 | feat: select multiple results with space and download them together (#200) | — | User declined: needs a real web multi-select UI the fork doesn't have | 2026-12-26 |
+| `7b297462` | 2026-08-05 | Highlight Selected Items (#130) | `fa770d2c` | Highlighting for the multi-select feature (`fa770d2c`), declined alongside it | 2026-12-26 |
+| `e6540665` | 2026-07-17 | feat: add in-memory multi-token filter for search results (#99) | — | User declined: the fork's own `FilterChips.tsx` is category-only; this would need a new filter input | 2026-12-26 |
+| `87a46a11` | 2026-07-17 | fix: filter bar row placement, closure-safe filter commits, and filter UI render tests | `e6540665` | Fixes bugs in the multi-token filter (`e6540665`), declined alongside it | 2026-12-26 |
+| `fbd5d4c0` | 2026-12-19 | feat: announce as torlink; smoother snow, bump to 1.13.0 | — | User declined the engine-only "announce as torlink/\<version\>" part on offer; the rest of the commit is Ink splash-snow styling, not applicable | 2026-12-26 |
 
 ## Issue reviews
 
