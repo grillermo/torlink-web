@@ -1,5 +1,6 @@
-import { existsSync, promises as fs } from "node:fs";
+import { existsSync, promises as fs, readdirSync, renameSync } from "node:fs";
 import path from "node:path";
+import { isConvertibleVideo, isMp4 } from "./convert";
 
 // A torrent's own name often carries a scene release's junk straight into the folder
 // media-server will treat as the show itself: a site prefix ("www.SceneTime.com - "),
@@ -15,7 +16,10 @@ const seasonEpisodeRe = /\bs\d{1,2}[ ._-]?e\d{1,3}\b/i;
 const crossEpisodeRe = /\b\d{1,2}x\d{2,3}\b/i;
 const seasonEpisodeSeasonCaptureRe = /\bs(\d{1,2})[ ._-]?e\d{1,3}\b/i;
 const crossEpisodeSeasonCaptureRe = /\b(\d{1,2})x\d{2,3}\b/i;
-const seasonSuffixRe = /[\s._-]+(?:season|temporada|series)[\s._-]*\d{1,2}$/i;
+// A season pack's tag ("Puffin.Rock.S01.1080p").
+const seasonPackRe = /(?<=[\s._-])s(\d{2})(?=[\s._-]|$)/i;
+const seasonDirRe = /^(?:season|temporada|series|s)[\s._-]*(\d{1,2})$/i;
+const seasonSuffixRe = /[\s._-]+(?:season|temporada|series)[\s._-]*(\d{1,2})$/i;
 const junkRe = /\b(480p|576p|720p|1080p|2160p|4k|uhd|x264|x265|h\.?264|h\.?265|hevc|web-?dl|web-?rip|bluray|blu-ray|brrip|bdrip|hdtv|dvdrip|hdrip|aac|ac3|dts|10bit|proper|repack|remux|amzn|dsnp|atvp|hmax|hdr10|hdr|dv)\b/i;
 const bracketRe = /\[[^\]]*\]/g;
 const sitePrefixRe = /^www\.[\w.-]+\.\w{2,}\s*-\s*/i;
@@ -29,12 +33,12 @@ export function looksLikeTvDownload(topName: string): boolean {
 }
 
 // Strips a torrent folder name down to the show title alone: a site prefix, bracketed
-// tags, everything from an episode code or scene-release junk token onward, and a
+// tags, everything from an episode code, season tag or scene-release junk token onward, and a
 // trailing season suffix. Dots become spaces only when nothing else already did (keeps
 // "Mr. Robot" if it ever reaches that far).
 export function cleanShowName(raw: string): string {
   let s = raw.replace(sitePrefixRe, "").replace(bracketRe, " ");
-  const code = seasonEpisodeRe.exec(s) ?? crossEpisodeRe.exec(s);
+  const code = seasonEpisodeRe.exec(s) ?? crossEpisodeRe.exec(s) ?? seasonPackRe.exec(s);
   if (code) {
     s = s.slice(0, code.index);
   } else {
@@ -57,30 +61,24 @@ export function commonTopFolder(relativeFilePaths: readonly string[]): string | 
   return parts.every((p) => p[0] === top) ? top : null;
 }
 
-export interface TvRenamePlan {
+export interface TvFolderPlan {
   topName: string;
-  cleanName: string;
+  showName: string;
+  // The folder's own name is no TV release's, only its files' are: it may already be a good
+  // show folder, so touch it only to merge it into another folder of the same show.
+  mergeOnly: boolean;
 }
 
-// Whether a finished download's folder needs straightening, and what to rename it to.
-// Null means leave it alone: no common folder, it doesn't look like a TV release, or
-// cleaning it wouldn't actually change anything.
-export function planTvRename(relativeFilePaths: readonly string[]): TvRenamePlan | null {
+// Whether a finished download's folder is a TV release to file into its show's folder (see
+// fileTvFolder). Null means leave it alone: no common folder, or no sign of TV.
+export function planTvFolder(relativeFilePaths: readonly string[]): TvFolderPlan | null {
   const topName = commonTopFolder(relativeFilePaths);
-  if (!topName || !looksLikeTvDownload(topName)) return null;
-  const cleanName = cleanShowName(topName);
-  if (!cleanName || cleanName === topName) return null;
-  return { topName, cleanName };
-}
-
-// Rewrites every path's leading folder from topName to cleanName (plain string surgery:
-// topName is exactly each path's own first "/"-separated segment, see commonTopFolder).
-export function renamedFilePaths(
-  relativeFilePaths: readonly string[],
-  topName: string,
-  cleanName: string,
-): string[] {
-  return relativeFilePaths.map((f) => cleanName + f.slice(topName.length));
+  if (!topName) return null;
+  const mergeOnly = !looksLikeTvDownload(topName);
+  if (mergeOnly && !relativeFilePaths.some((f) => extractSeason(path.posix.basename(f)) !== null)) return null;
+  const showName = cleanShowName(topName);
+  if (!showName || (!mergeOnly && showName === topName)) return null;
+  return { topName, showName, mergeOnly };
 }
 
 // A loose download's season, read off the same embedded episode code looksLikeTvDownload and
@@ -89,6 +87,12 @@ export function renamedFilePaths(
 function extractSeason(name: string): number | null {
   const m = seasonEpisodeSeasonCaptureRe.exec(name) ?? crossEpisodeSeasonCaptureRe.exec(name);
   return m ? Number(m[1]) : null;
+}
+
+// The season a folder's name stands for: "Season 2", or a release's own name.
+function folderSeason(name: string): number | null {
+  const m = seasonDirRe.exec(name) ?? seasonSuffixRe.exec(name) ?? seasonPackRe.exec(name);
+  return extractSeason(name) ?? (m ? Number(m[1]) : null);
 }
 
 export interface LooseEpisodeMovePlan {
@@ -100,7 +104,7 @@ export interface LooseEpisodeMovePlan {
 // Whether a finished download that is a single file with no wrapping folder is a TV episode
 // that needs moving into its show's "Show/Season N" folder (see moveLooseEpisode), and where.
 // Null leaves it alone: more than one loose file, a path that still has a folder of its own
-// (handled by planTvRename instead), no TV signal, or no episode code to read a season from.
+// (handled by planTvFolder instead), no TV signal, or no episode code to read a season from.
 export function planLooseEpisodeMove(relativeFilePaths: readonly string[]): LooseEpisodeMovePlan | null {
   if (relativeFilePaths.length !== 1) return null;
   const fileName = relativeFilePaths[0]!;
@@ -114,67 +118,152 @@ export function planLooseEpisodeMove(relativeFilePaths: readonly string[]): Loos
   return { fileName, showName, season };
 }
 
-function uniquePath(p: string): string {
+// Whether a file can't be put at p without losing another one, now or later: a video also
+// clashes with a same-named video of another extension, since converting either to .mp4 would
+// overwrite the other.
+function isTaken(p: string): boolean {
+  if (existsSync(p)) return true;
+  const isVideo = (f: string) => isConvertibleVideo(f) || isMp4(f);
+  if (!isVideo(p)) return false;
+  const stem = path.parse(p).name.toLowerCase();
+  return readdirSync(path.dirname(p)).some((f) => isVideo(f) && path.parse(f).name.toLowerCase() === stem);
+}
+
+function freePath(p: string): string {
   const ext = path.extname(p);
   const base = p.slice(0, p.length - ext.length);
-  let n = 2;
-  let candidate = `${base} (${n})${ext}`;
-  while (existsSync(candidate)) {
-    n++;
-    candidate = `${base} (${n})${ext}`;
-  }
+  let candidate = p;
+  for (let n = 2; isTaken(candidate); n++) candidate = `${base} (${n})${ext}`;
   return candidate;
 }
 
-// Moves every entry of src into dest, recursing into subfolders (a show's "Season N"
-// folders), then removes the now-empty src. Used instead of a plain rename when dest
-// already exists — a later season of a show already renamed once lands in a fresh,
-// differently-junked folder and must merge into the existing one rather than fail.
-async function moveMerge(src: string, dest: string): Promise<void> {
-  for (const entry of await fs.readdir(src, { withFileTypes: true })) {
-    const from = path.join(src, entry.name);
-    let to = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      await fs.mkdir(to, { recursive: true });
-      await moveMerge(from, to);
-    } else {
-      if (existsSync(to)) to = uniquePath(to);
-      await fs.rename(from, to);
+// Moves a file into destDir, under a numbered name when its own is taken, and returns the name
+// used. The check and the rename are one synchronous step, so two downloads finishing together
+// can't both pick the same free name.
+async function moveInto(from: string, destDir: string): Promise<string> {
+  await fs.mkdir(destDir, { recursive: true });
+  const to = freePath(path.join(destDir, path.basename(from)));
+  renameSync(from, to);
+  return path.basename(to);
+}
+
+// A show name's readings as title + year, for comparing. "(2015)" is always a year; a bare
+// trailing one may be ("Puffin Rock 2015") or may belong to the title ("Space 1999").
+function readings(name: string): { title: string; year: string | null }[] {
+  const flat = (s: string) =>
+    s
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/&/g, " and ")
+      .replace(/[\p{M}'’`]/gu, "")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const paren = /^(.*)\((\d{4})\)\s*$/.exec(name);
+  if (paren) return [{ title: flat(paren[1]!), year: paren[2]! }];
+  const title = flat(name);
+  const bare = /^(.+) ((?:19|20)\d{2})$/.exec(title);
+  return [{ title, year: null }, ...(bare ? [{ title: bare[1]!, year: bare[2]! }] : [])];
+}
+
+// Whether two folder names mean the same show: case, punctuation and a year only one of them
+// has don't matter, two different years do (Twin Peaks 1990 and 2017).
+export function sameShow(a: string, b: string): boolean {
+  return readings(a).some((x) =>
+    readings(b).some(
+      (y) => x.title !== "" && x.title === y.title && (x.year === y.year || x.year === null || y.year === null),
+    ),
+  );
+}
+
+async function subfolders(dir: string): Promise<string[]> {
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
+}
+
+// The folder in baseDir that already holds this show, or null. An exact name wins; a name that
+// fits several shows told apart only by their years is nobody's.
+async function findShowFolder(baseDir: string, showName: string, except?: string): Promise<string | null> {
+  const names = (await subfolders(baseDir)).filter((n) => n.toLowerCase() !== except?.toLowerCase());
+  if (names.includes(showName)) return showName;
+  const matches = names.filter((n) => sameShow(n, showName));
+  return matches.every((n) => sameShow(n, matches[0]!)) ? (matches[0] ?? null) : null;
+}
+
+// The show's existing folder for a season however it is written ("Season 01"), else "Season N".
+async function seasonFolder(showDir: string, season: number): Promise<string> {
+  const existing = (await subfolders(showDir)).find((n) => Number(seasonDirRe.exec(n)?.[1] ?? NaN) === season);
+  return existing ?? `Season ${season}`;
+}
+
+// Removes the folders the moved files left empty, from each one up to its top folder.
+async function removeEmptied(baseDir: string, movedFrom: readonly string[]): Promise<void> {
+  const dirs = new Set<string>();
+  for (const file of movedFrom) {
+    for (let d = path.posix.dirname(file); d !== "."; d = path.posix.dirname(d)) dirs.add(d);
+  }
+  const deepestFirst = [...dirs].sort((a, b) => b.split("/").length - a.split("/").length);
+  for (const d of deepestFirst) {
+    const full = path.join(baseDir, d);
+    const left = await fs.readdir(full).catch(() => []);
+    if (left.length === 1 && left[0] === ".DS_Store") await fs.rm(path.join(full, ".DS_Store"), { force: true });
+    await fs.rmdir(full).catch(() => {}); // refuses a folder that still holds something
+  }
+}
+
+export interface FiledFolder {
+  moved: boolean;
+  // Where each file is now, in the order given.
+  paths: string[];
+}
+
+// Moves a finished download's files out of its own top folder into the show's folder: the one
+// the library already has for that show, else a new one. Each file goes under the season its
+// name or folder says (else the torrent's), keeping subfolders like "Subs". Only the
+// torrent's own files move, none overwrites another, and one that fails to move keeps its path.
+export async function fileTvFolder(
+  baseDir: string,
+  plan: TvFolderPlan,
+  relativeFilePaths: readonly string[],
+): Promise<FiledFolder> {
+  const existing = await findShowFolder(baseDir, plan.showName, plan.topName);
+  if (!existing && plan.mergeOnly) return { moved: false, paths: [...relativeFilePaths] };
+  const showDir = existing ?? plan.showName;
+
+  const files = relativeFilePaths.map((f) => {
+    const dirs = f.split("/").slice(1);
+    const name = dirs.pop()!;
+    const season = [extractSeason(name), ...dirs.map(folderSeason).reverse()].find((s) => s !== null) ?? null;
+    // "Season 2" and per-episode release folders are replaced by the show's own season folder.
+    while (dirs.length > 0 && folderSeason(dirs[0]!) !== null) dirs.shift();
+    return { from: f, dirs, season };
+  });
+  const seasons = new Set(files.flatMap((f) => (f.season === null ? [] : [f.season])));
+  const torrentSeason = folderSeason(plan.topName) ?? (seasons.size === 1 ? [...seasons][0]! : null);
+
+  const paths: string[] = [];
+  const movedFrom: string[] = [];
+  for (const f of files) {
+    const season = f.season ?? torrentSeason;
+    try {
+      const seasonDir = season === null ? [] : [await seasonFolder(path.join(baseDir, showDir), season)];
+      const dest = [showDir, ...seasonDir, ...f.dirs];
+      const name = await moveInto(path.join(baseDir, f.from), path.join(baseDir, ...dest));
+      paths.push([...dest, name].join("/"));
+      movedFrom.push(f.from);
+    } catch (e) {
+      console.error(`torlink: moving ${f.from} into ${showDir} failed: ${e instanceof Error ? e.message : e}`);
+      paths.push(f.from);
     }
   }
-  await fs.rm(src, { recursive: true, force: true });
-}
-
-// Renames a finished download's top-level folder in place. Merges into an existing
-// folder of the same clean name instead of overwriting it.
-export async function renameTvFolder(baseDir: string, topName: string, cleanName: string): Promise<void> {
-  const from = path.join(baseDir, topName);
-  const to = path.join(baseDir, cleanName);
-  if (existsSync(to)) await moveMerge(from, to);
-  else await fs.rename(from, to);
-}
-
-// A show folder's own name for comparison, ignoring a trailing "(Year)" media-server (or an
-// earlier straightening of a different season) may have added, and case.
-function normalizeShowFolderName(name: string): string {
-  return name.replace(/\s*\(\d{4}\)\s*$/, "").trim().toLowerCase();
+  await removeEmptied(baseDir, movedFrom);
+  return { moved: movedFrom.length > 0, paths };
 }
 
 // Moves a finished download's loose episode file (no wrapping folder of its own) into its
-// show's "Show/Season N" folder, the layout media-server's library expects — merging into an
-// existing show folder (matched by name, ignoring a year suffix) instead of making a second,
-// differently-named one, and never clobbering a same-named file already there. Returns the
-// file's new path, relative to baseDir.
+// show's "Show/Season N" folder, the same way. Returns the file's new path, relative to baseDir.
 export async function moveLooseEpisode(baseDir: string, plan: LooseEpisodeMovePlan): Promise<string> {
-  const entries = await fs.readdir(baseDir, { withFileTypes: true });
-  const target = normalizeShowFolderName(plan.showName);
-  const existing = entries.find((e) => e.isDirectory() && normalizeShowFolderName(e.name) === target);
-  const showDirName = existing ? existing.name : plan.showName;
-  const seasonDirName = `Season ${plan.season}`;
-  const destDir = path.join(baseDir, showDirName, seasonDirName);
-  await fs.mkdir(destDir, { recursive: true });
-  let destPath = path.join(destDir, plan.fileName);
-  if (existsSync(destPath)) destPath = uniquePath(destPath);
-  await fs.rename(path.join(baseDir, plan.fileName), destPath);
-  return [showDirName, seasonDirName, path.basename(destPath)].join("/");
+  const showDir = (await findShowFolder(baseDir, plan.showName)) ?? plan.showName;
+  const seasonDir = await seasonFolder(path.join(baseDir, showDir), plan.season);
+  const name = await moveInto(path.join(baseDir, plan.fileName), path.join(baseDir, showDir, seasonDir));
+  return [showDir, seasonDir, name].join("/");
 }

@@ -221,10 +221,35 @@ describe("DownloadQueue TV naming fix", () => {
     expect(existsSync(join(dir, top))).toBe(false);
     expect(q.getHistory()[0]?.name).toBe("Puffin Rock");
     expect(q.getHistory()[0]?.filePaths).toEqual([
-      join(dir, "Puffin Rock", "puffin.rock.s01e01.1080p.web.x264-memento.nfo"),
+      join(dir, "Puffin Rock", "Season 1", "puffin.rock.s01e01.1080p.web.x264-memento.nfo"),
     ]);
     // Renamed away from the folder the torrent declared, so it can no longer verify and seed it.
     expect(q.getSeed("pr1")).toBeUndefined();
+
+    rmSync(dir, { recursive: true, force: true });
+    q.suspend();
+  });
+
+  it("files a folder torrent's new episode into the existing show folder and records where it went", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "torlink-tvname-merge-"));
+    const season = join(dir, "Puffin Rock (2015)", "Season 1");
+    mkdirSync(season, { recursive: true });
+    writeFileSync(join(season, "info.nfo"), "old");
+    const top = "www.SceneTime.com - Puffin.Rock.S01E02.1080p.WEB.x264-MEMENTO";
+    mkdirSync(join(dir, top));
+    writeFileSync(join(dir, top, "info.nfo"), "new");
+
+    const q = new DownloadQueue();
+    q.add({ id: "pr2", name: top, magnet: "magnet:?xt=urn:btih:pr2" }, dir);
+    engine.handlers?.onMetadata?.({ name: top, total: 10, files: 1, filePaths: [`${top}/info.nfo`] });
+    engine.handlers?.onDone?.();
+
+    await vi.waitFor(() => expect(q.getHistory()[0]?.id).toBe("pr2"));
+    expect(existsSync(join(dir, "Puffin Rock"))).toBe(false);
+    expect(existsSync(join(dir, top))).toBe(false);
+    expect(q.getHistory()[0]?.filePaths).toEqual([join(season, "info (2).nfo")]);
+    expect(existsSync(join(season, "info (2).nfo"))).toBe(true);
+    expect(q.getSeed("pr2")).toBeUndefined();
 
     rmSync(dir, { recursive: true, force: true });
     q.suspend();
